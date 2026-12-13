@@ -46,14 +46,20 @@ final class PhoneSensors {
         this.cameras = context.getSystemService(CameraManager.class);
     }
 
-    // Match the first lens used by this bridge. Advertised sizes and AE ranges are
-    // independent sets, not guarantees about any particular size/fps combination.
     JSONObject capabilities(JSONArray errors) throws JSONException {
+        String[] ids = cameras == null ? null : SensorServer.probe(errors,
+                "camera_probe_failed", null, cameras::getCameraIdList);
+        JSONObject result = cameraProfiles(cameras, ids, errors);
+        return result.put("microphone", SensorServer.probe(errors, "microphone_probe_failed", false,
+                () -> context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE)));
+    }
+
+    // Match the first lens used by this bridge. A null list means enumeration failed,
+    // while an empty list is a successful probe on a device without cameras.
+    static JSONObject cameraProfiles(CameraManager cameras, String[] ids, JSONArray errors) throws JSONException {
         JSONArray facing = new JSONArray();
         JSONArray profiles = new JSONArray();
-        String[] ids = cameras == null ? new String[0] : SensorServer.probe(errors,
-                "camera_probe_failed", new String[0], cameras::getCameraIdList);
-        boolean incomplete = ids == null || cameras == null;
+        boolean incomplete = ids == null;
         boolean backFound = false, frontFound = false;
         if (ids != null) for (String id : ids) {
             try {
@@ -79,18 +85,19 @@ final class PhoneSensors {
                     if (fps.length() >= 16) break;
                     fps.put(new JSONArray().put(range.getLower().intValue()).put(range.getUpper().intValue()));
                 }
+                // Advertised sizes and AE ranges do not guarantee any particular size/fps combination.
                 profiles.put(new JSONObject().put("facing", side).put("yuv_sizes", yuv).put("ae_fps", fps));
             } catch (CameraAccessException | RuntimeException | LinkageError unavailable) {
                 incomplete = true;
             }
         }
-        if (incomplete && errors.length() == 0) errors.put("camera_probe_failed");
-        incomplete |= errors.length() > 0;
-        boolean microphone = SensorServer.probe(errors, "microphone_probe_failed", false,
-                () -> context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE));
+        if (incomplete) {
+            int i = 0;
+            while (i < errors.length() && !"camera_probe_failed".equals(errors.optString(i))) i++;
+            if (i == errors.length()) errors.put("camera_probe_failed");
+        }
         return new JSONObject().put("cameras", facing).put("camera_profiles", profiles)
-                .put("camera_profiles_incomplete", incomplete)
-                .put("microphone", microphone);
+                .put("camera_profiles_incomplete", incomplete);
     }
 
     private String cameraId(boolean front) throws Failure {

@@ -41,14 +41,23 @@ final class ComputeFeatures {
         npuState = state;
     }
 
-    private JSONObject vulkanStatus() throws Exception {
+    private JSONObject vulkanStatus(JSONArray errors) throws Exception {
         PackageManager packageManager = context.getPackageManager();
+        return vulkanStatus(packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION),
+                packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_COMPUTE),
+                SensorServer.probe(errors, "vulkan_features_probe_failed", null,
+                        packageManager::getSystemAvailableFeatures));
+    }
+
+    static JSONObject vulkanStatus(boolean advertised, boolean compute, FeatureInfo[] features) throws Exception {
         JSONObject vulkan = new JSONObject()
-                .put("android_advertised", packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION))
-                .put("android_compute_advertised", packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_COMPUTE))
+                .put("android_advertised", advertised)
+                .put("android_compute_advertised", compute)
                 .put("ubuntu_access", "requires_device_specific_driver")
                 .put("ubuntu_runtime_probed", false);
-        for (FeatureInfo feature : packageManager.getSystemAvailableFeatures()) {
+        if (features == null) return vulkan;
+        for (FeatureInfo feature : features) {
+            if (feature == null) continue;
             if (PackageManager.FEATURE_VULKAN_HARDWARE_VERSION.equals(feature.name)) {
                 int version = feature.version;
                 vulkan.put("android_version", (version >>> 22 & 0x7f) + "."
@@ -62,7 +71,7 @@ final class ComputeFeatures {
 
     JSONObject capabilities(JSONArray errors) throws Exception {
         JSONObject vulkan = SensorServer.probe(errors, "vulkan_probe_failed",
-                new JSONObject().put("ubuntu_runtime_probed", false), this::vulkanStatus);
+                new JSONObject().put("ubuntu_runtime_probed", false), () -> vulkanStatus(errors));
         JSONObject unavailable = new JSONObject().put("backend", "qnn_htp")
                 .put("state", npu == null ? npuState : "probe_failed").put("available", false);
         JSONObject npuStatus = npu == null ? unavailable
