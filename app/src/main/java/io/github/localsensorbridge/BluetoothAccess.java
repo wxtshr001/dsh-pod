@@ -9,7 +9,7 @@ import java.util.function.Predicate;
 
 /** One foreground permission request per page. A grant never starts a session. */
 final class BluetoothAccess {
-    private static final int REQUEST = 74;
+    static final int REQUEST = 74;
     private Consumer<String> pending;
 
     // The integrated host targets 28. Modern hosts declare SCAN with neverForLocation.
@@ -27,7 +27,7 @@ final class BluetoothAccess {
         return permissions.toArray(new String[0]);
     }
 
-    private static boolean legacyDeclared(Activity activity) {
+    static boolean legacyDeclared(Activity activity) {
         return activity.getApplicationInfo().targetSdkVersion >= 31 ||
                 (activity.checkSelfPermission(BLUETOOTH) == PERMISSION_GRANTED &&
                  activity.checkSelfPermission(BLUETOOTH_ADMIN) == PERMISSION_GRANTED);
@@ -65,11 +65,12 @@ final class BluetoothAccess {
         }
     }
 
-    void result(Activity activity, int code) {
+    void result(Activity activity, int code, int[] grants) {
         if (code != REQUEST || pending == null) return;
         Consumer<String> reply = pending;
         pending = null;
         reply.accept(granted(activity) ? "{\"granted\":true}" :
+                grants == null || grants.length == 0 ? "{\"granted\":false,\"error\":\"permission_cancelled\"}" :
                 "{\"granted\":false,\"error\":\"bluetooth_denied\"}");
     }
 }

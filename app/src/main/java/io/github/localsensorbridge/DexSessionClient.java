@@ -24,6 +24,8 @@ final class DexSessionClient {
         this.listener = listener;
     }
 
+    synchronized boolean busy() { return current != null; }
+
     synchronized String control(DexRunner dex, String action, String input, boolean camera) {
         if (input == null || input.length() > 8192 || input.getBytes(StandardCharsets.UTF_8).length > 8192)
             return "{\"error\":\"invalid_parameters\"}";

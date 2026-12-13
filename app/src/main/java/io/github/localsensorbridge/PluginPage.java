@@ -209,6 +209,8 @@ public final class PluginPage extends Activity {
     private static final String ACCEPTED = "{\"accepted\":true}";
     private static final String DENIED = "{\"error\":\"permission_denied\"}";
     private static final String TAP = "{\"error\":\"tap_required\"}";
+    private static final String PERMISSION_PENDING = "{\"error\":\"permission_pending\"}";
+    private static final String PERMISSION_BUSY = "{\"error\":\"permission_busy\"}";
     private static final String INVALID = "{\"error\":\"invalid_parameters\"}";
 
     private boolean tapped() {
@@ -221,6 +223,7 @@ public final class PluginPage extends Activity {
     private PeripheralFeatures hardware;
     private DexRunner.Call currentCall;
     private final BluetoothAccess bluetoothAccess = new BluetoothAccess();
+    private final PagePermissions permissionGate = new PagePermissions();
     private final DexSessionClient dexSession = new DexSessionClient(this, this::authorizedPage,
             event -> notifyPage("DexSession", event.toString()));
     private NativeSession session;
@@ -283,10 +286,10 @@ public final class PluginPage extends Activity {
                 if (!page.microphone) return "{\"error\":\"microphone_not_declared\"}";
                 String mic = android.Manifest.permission.RECORD_AUDIO;
                 if (checkSelfPermission(mic) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    runOnUiThread(() -> {
-                        if (active && !isFinishing()) requestPermissions(new String[]{mic}, 70);
-                    });
-                    return "{\"error\":\"microphone_denied\"}";
+                    String result = requestNativePermission("MicrophonePermission", mic, 70);
+                    // A permission dialog can pause us. Never promise a resumable microphone session.
+                    if (!start && PERMISSION_PENDING.equals(result)) session.cancel();
+                    return result;
                 }
             }
         }
@@ -414,7 +417,7 @@ public final class PluginPage extends Activity {
         settings.setJavaScriptEnabled(true);
         if (page.webCamera || page.webMicrophone) settings.setMediaPlaybackRequiresUserGesture(false);
         if (page.sensors || page.location)
-            streams = new PageStreams(this, this::authorizedPage, json -> notifyPage("Stream", json));
+            streams = new PageStreams(this, permissionGate, this::authorizedPage, json -> notifyPage("Stream", json));
         if (page.systemActions)
             system = new PageSystem(this, this::authorizedPage, json -> notifyPage("System", json));
         web.addJavascriptInterface(new Port(), "PhoneHW");
@@ -576,7 +579,9 @@ public final class PluginPage extends Activity {
             web.onResume();
             web.evaluateJavascript("window.__phonehwVisibility?.(false)", null);
         }
+        if (streams != null) streams.deliverPermissionResult();
         if (webPermissionResultReady) completeWebMedia();
+        if (page != null && authorizedPage()) permissionGate.drain(this::notifyPage);
     }
     @Override protected void onPause() {
         if (foreground.get() == this) foreground.clear();
@@ -708,10 +713,22 @@ public final class PluginPage extends Activity {
         String[] resources = request.getResources();
         String requestedOrigin = request.getOrigin() == null ? null : request.getOrigin().toString();
         if (page.release == null || !authorizedPage() || web == null ||
-                !(origin + "index.html").equals(web.getUrl()) || webMediaRequest != null ||
-                webPermissionPending ||
+                !WebMediaPolicy.isEntry(origin + "index.html", web.getUrl()) ||
                 !WebMediaPolicy.allowed(origin.substring(0, origin.length() - 1), requestedOrigin,
-                        resources, page.webCamera, page.webMicrophone) || !tapped()) {
+                        resources, page.webCamera, page.webMicrophone)) {
+            record("web_media policy_blocked");
+            request.deny();
+            return;
+        }
+        if (webMediaRequest != null || webPermissionPending || !permissionGate.begin(WEB_MEDIA_REQUEST)) {
+            record("web_media permission_busy");
+            request.deny();
+            return;
+        }
+        if (!tapped()) {
+            permissionGate.finish(WEB_MEDIA_REQUEST);
+            record("web_media tap_required");
+            Toast.makeText(this, "请再次点按相机或麦克风的开启按钮", Toast.LENGTH_SHORT).show();
             request.deny();
             return;
         }
@@ -739,7 +756,12 @@ public final class PluginPage extends Activity {
                         webPermissionPending = false;
                         cancelWebMedia(true);
                     }
-                }).setOnCancelListener(dialog -> cancelWebMedia(true)).show();
+                }).setOnCancelListener(dialog -> cancelWebMedia(true)).create();
+        try { webMediaDialog.show(); }
+        catch (RuntimeException unavailable) {
+            record("web_media permission_unavailable");
+            cancelWebMedia(true);
+        }
     }
 
     private void completeWebMedia() {
@@ -750,7 +772,7 @@ public final class PluginPage extends Activity {
         boolean video = Arrays.asList(resources).contains(WebMediaPolicy.VIDEO);
         boolean audio = Arrays.asList(resources).contains(WebMediaPolicy.AUDIO);
         if (!authorizedPage() || isFinishing() || isDestroyed() || web == null ||
-                !(origin + "index.html").equals(web.getUrl()) ||
+                !WebMediaPolicy.isEntry(origin + "index.html", web.getUrl()) ||
                 video && !cameraGranted() || audio && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
                 android.content.pm.PackageManager.PERMISSION_GRANTED) {
             cancelWebMedia(true);
@@ -776,6 +798,7 @@ public final class PluginPage extends Activity {
             webMicrophoneLocked = true;
         }
         webMediaRequest = null;
+        permissionGate.finish(WEB_MEDIA_REQUEST);
         try {
             request.grant(resources);
             webMediaGranted = true;
@@ -788,6 +811,8 @@ public final class PluginPage extends Activity {
 
     private void cancelWebMedia(boolean deny) {
         PermissionRequest request = webMediaRequest;
+        // A cancelled WebView request does not dismiss Android's outstanding dialog.
+        if (!webPermissionPending) permissionGate.finish(WEB_MEDIA_REQUEST);
         webMediaRequest = null;
         webPermissionResultReady = false;
         if (webMediaDialog != null) {
@@ -824,22 +849,78 @@ public final class PluginPage extends Activity {
                 android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
-    private void cameraPermissionResult(String error) {
-        if (page != null && page.dexCamera && page.release.usable())
-            notifyPage("CameraPermission", error == null ? "{\"granted\":true}" :
-                    "{\"granted\":false,\"error\":" + JSONObject.quote(error) + "}");
+    private void permissionResult(String event, String error) {
+        deliverPermissionResult(event, error == null ? "{\"granted\":true}" :
+                "{\"granted\":false,\"error\":" + JSONObject.quote(error) + "}");
+    }
+
+    private void deliverPermissionResult(String event, String json) {
+        if (page == null || page.expired || (page.release != null && !page.release.usable())) return;
+        if (!active) {
+            permissionGate.defer(event, json);
+        } else notifyPage(event, json);
+    }
+
+    private String requestNativePermission(String event, String permission, int code) {
+        if (!permissionGate.begin(code)) return PERMISSION_BUSY;
+        runOnUiThread(() -> {
+            if (!authorizedPage() || isFinishing() || isDestroyed()) {
+                permissionGate.finish(code);
+                permissionResult(event, "inactive");
+                return;
+            }
+            if (checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                permissionGate.finish(code);
+                permissionResult(event, null);
+                return;
+            }
+            try { requestPermissions(new String[]{permission}, code); }
+            catch (RuntimeException e) {
+                permissionGate.finish(code);
+                permissionResult(event, "permission_unavailable");
+            }
+        });
+        return PERMISSION_PENDING;
+    }
+
+    private String requestNativeBluetooth() {
+        if (!permissionGate.begin(BluetoothAccess.REQUEST)) return PERMISSION_BUSY;
+        runOnUiThread(() -> {
+            if (!authorizedPage() || isFinishing() || isDestroyed()) {
+                permissionGate.finish(BluetoothAccess.REQUEST);
+                permissionResult("Bluetooth", "inactive");
+                return;
+            }
+            bluetoothAccess.request(this, json -> {
+                permissionGate.finish(BluetoothAccess.REQUEST);
+                deliverPermissionResult("Bluetooth", json);
+            });
+        });
+        return PERMISSION_PENDING;
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
-        if (streams != null) streams.permissionResult(code);
-        if (code == WEB_MEDIA_REQUEST) {
+        if (streams != null) streams.permissionResult(code, grants);
+        if (code == WEB_MEDIA_REQUEST && webPermissionPending) {
             webPermissionPending = false;
+            if (webMediaRequest == null) {
+                permissionGate.finish(code);
+                return;
+            }
             webPermissionResultReady = true;
             if (active) completeWebMedia();
         }
-        if (code == DEX_CAMERA_REQUEST) cameraPermissionResult(cameraGranted() ? null : "camera_denied");
-        bluetoothAccess.result(this, code);
+        if (code == DEX_CAMERA_REQUEST || code == 72 || code == 70) {
+            if (!permissionGate.finish(code)) return;
+            boolean camera = code != 70;
+            boolean granted = camera ? cameraGranted() : checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED;
+            permissionResult(camera ? "CameraPermission" : "MicrophonePermission",
+                    granted ? null : grants == null || grants.length == 0 ? "permission_cancelled" :
+                            camera ? "camera_denied" : "microphone_denied");
+        }
+        bluetoothAccess.result(this, code, grants);
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
@@ -899,6 +980,14 @@ public final class PluginPage extends Activity {
                 PackageManager pm = getPackageManager();
                 boolean present;
                 switch (capability) {
+                    case "sensors" -> {
+                        if (!page.sensors) return DENIED;
+                        present = streams != null && streams.hasSupportedSensor();
+                    }
+                    case "location" -> {
+                        if (!page.location) return DENIED;
+                        present = pm.hasSystemFeature(PackageManager.FEATURE_LOCATION);
+                    }
                     case "camera" -> {
                         if (!page.camera) return DENIED;
                         present = pm.hasSystemFeature(PackageManager.FEATURE_CAMERA);
@@ -969,34 +1058,31 @@ public final class PluginPage extends Activity {
         @JavascriptInterface public String requestCamera() {
             if (!page.dexCamera) return DENIED;
             if (!tapped()) return TAP;
-            runOnUiThread(() -> {
-                if (!authorizedPage()) return;
-                if (cameraGranted()) cameraPermissionResult(null);
-                else try {
-                    requestPermissions(new String[]{android.Manifest.permission.CAMERA}, DEX_CAMERA_REQUEST);
-                } catch (RuntimeException e) { cameraPermissionResult("permission_unavailable"); }
-            });
-            return ACCEPTED;
+            String result = requestNativePermission("CameraPermission", android.Manifest.permission.CAMERA, DEX_CAMERA_REQUEST);
+            return PERMISSION_PENDING.equals(result) ? ACCEPTED : result;
         }
 
         @JavascriptInterface public String requestBluetooth() {
             if (!page.bluetooth || page.release == null) return DENIED;
+            if (!BluetoothAccess.legacyDeclared(PluginPage.this)) return "{\"error\":\"bluetooth_not_declared\"}";
             if (!tapped()) return TAP;
-            runOnUiThread(() -> {
-                if (authorizedPage()) bluetoothAccess.request(PluginPage.this, json -> {
-                    if (page.release.usable()) notifyPage("Bluetooth", json);
-                });
-            });
-            return ACCEPTED;
+            String result = requestNativeBluetooth();
+            return PERMISSION_PENDING.equals(result) ? ACCEPTED : result;
         }
 
         @JavascriptInterface public String dexSession(String action, String payload) {
             if (!page.dexSession || !authorizedPage()) return DENIED;
             if ("start".equals(action)) {
+                if (dexSession.busy()) return "{\"error\":\"session_busy\"}";
+                if (payload == null || payload.length() > 8192 ||
+                        payload.getBytes(StandardCharsets.UTF_8).length > 8192) return INVALID;
+                if (page.bluetooth && !BluetoothAccess.legacyDeclared(PluginPage.this))
+                    return "{\"error\":\"bluetooth_not_declared\"}";
                 if (!tapped()) return TAP;
-                if (page.dexCamera && !cameraGranted()) return "{\"error\":\"camera_denied\"}";
+                if (page.dexCamera && !cameraGranted())
+                    return requestNativePermission("CameraPermission", android.Manifest.permission.CAMERA, DEX_CAMERA_REQUEST);
                 if (page.bluetooth && !BluetoothAccess.granted(PluginPage.this))
-                    return "{\"error\":\"bluetooth_denied\"}";
+                    return requestNativeBluetooth();
             }
             return dexSession.control(page.dex, action, payload, page.dexCamera);
         }
@@ -1071,15 +1157,12 @@ public final class PluginPage extends Activity {
             if ("stop".equals(action)) runOnUiThread(PluginPage.this::stopCamera);
             else if ("start".equals(action)) {
                 if (!tapped()) return TAP;
-                String permission = android.Manifest.permission.CAMERA;
-                if (!cameraGranted()) {
-                    runOnUiThread(() -> { if (authorizedPage()) requestPermissions(new String[]{permission},72); });
-                    return "{\"error\":\"camera_denied\"}";
-                }
                 String shader = readAsset("assets/filter.glsl");
                 if (shader.isEmpty()) return INVALID;
                 try {
                     RectF viewport = cameraViewport(payload);
+                    if (!cameraGranted())
+                        return requestNativePermission("CameraPermission", android.Manifest.permission.CAMERA, 72);
                     runOnUiThread(() -> startCamera(shader,viewport));
                 } catch (Exception e) { return INVALID; }
             } else if ("viewport".equals(action)) {

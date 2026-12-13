@@ -18,6 +18,11 @@
   let pendingFilter = false;
 
   const messages = {
+    permission_pending: '正在请求相机权限，请完成系统提示。',
+    permission_busy: '另一项权限请求正在进行，请稍后重试。',
+    permission_cancelled: '权限请求已中断，请再次点按开启预览。',
+    permission_unavailable: '无法请求相机权限，请稍后重试或检查系统设置。',
+    inactive: '页面已离开前台，请返回后再次点按开启预览。',
     camera_denied: '请在系统中允许使用相机，再点按开启预览。',
     camera_permission_required: '请允许相机权限后，再点按开启预览。',
     camera_permission_denied: '相机权限未开启，请在系统设置中允许后重试。',
@@ -54,13 +59,14 @@
     root.dataset.state = next;
     const running = next === 'running';
     const starting = next === 'starting';
+    const waitingPermission = next === 'permission';
     root.classList.toggle('camera-active', running);
-    byId('statusLabel').textContent = running ? '实时预览' : starting ? '正在连接' : next === 'error' ? '连接失败' : '待机';
+    byId('statusLabel').textContent = running ? '实时预览' : starting ? '正在连接' : waitingPermission ? '等待授权' : next === 'error' ? '连接失败' : '待机';
     byId('idleMessage').setAttribute('aria-hidden', String(running));
     startButton.hidden = running;
     stopButton.hidden = !running;
-    startButton.disabled = starting;
-    startLabel.textContent = starting ? '正在开启…' : next === 'error' ? '重新开启预览' : '开启预览';
+    startButton.disabled = starting || waitingPermission;
+    startLabel.textContent = starting ? '正在开启…' : waitingPermission ? '等待授权…' : next === 'error' ? '重新开启预览' : '开启预览';
     byId('frameStats').hidden = !running;
     if (!running) {
       byId('resolutionValue').textContent = '— × —';
@@ -115,7 +121,7 @@
   window.addEventListener('scroll', syncBounds, { passive: true });
 
   function startPreview(event) {
-    if (!event.isTrusted || state === 'starting' || state === 'running') return;
+    if (!event.isTrusted || state === 'permission' || state === 'starting' || state === 'running') return;
     clearNotice();
     byId('frameStats').hidden = true;
     setState('starting');
@@ -136,7 +142,7 @@
       }, 12000);
     } catch (error) {
       window.clearTimeout(startTimer);
-      setState('error');
+      setState(error.message === 'permission_pending' ? 'permission' : 'error');
       showNotice(error.message);
     }
   }
@@ -153,8 +159,15 @@
     }
   }
 
+  window.onPhoneHWCameraPermission = result => {
+    if (state !== 'permission' || typeof result?.granted !== 'boolean') return;
+    setState(result.granted || result.error === 'permission_cancelled' ? 'stopped' : 'error');
+    if (result.granted) showNotice('相机权限已允许，请再次点按开启预览。');
+    else showNotice(result.error || 'camera_denied');
+  };
+
   window.onPhoneHWCamera = message => {
-    if (!message || typeof message !== 'object') return;
+    if (state === 'permission' || !message || typeof message !== 'object') return;
     if (message.state === 'running') {
       const wasStarting = state === 'starting';
       // Older hosts report running as soon as the session opens, even with no frames.

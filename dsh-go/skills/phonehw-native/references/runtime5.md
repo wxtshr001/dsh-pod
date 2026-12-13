@@ -12,7 +12,7 @@
 
 ## 跨设备硬件检查
 
-前台托管页面可先检查 `typeof PhoneHW.hardware === "function"`，再用 `JSON.parse(PhoneHW.hardware("camera"))` 查询本应用已声明的硬件。滤镜预览用 `camera`（后摄），DEX 相机用 `camera.dex`（任意摄像头），网页音视频分别用 `camera.web` 和 `microphone.web`，其他可查项为 `microphone`、`bluetooth`、`ir.transmit` 和 `haptic`。滤镜和 DEX 的相机清单权限仍写 `camera`。
+前台托管页面可先检查 `typeof PhoneHW.hardware === "function"`，再用 `JSON.parse(PhoneHW.hardware("camera"))` 查询本应用已声明的硬件。滤镜预览用 `camera`（后摄），DEX 相机用 `camera.dex`（任意摄像头），网页音视频分别用 `camera.web` 和 `microphone.web`，其他可查项为 `microphone`、`bluetooth`、`ir.transmit`、`haptic`、`sensors`（至少一种受支持的传感器）和 `location`（系统声明定位能力）。滤镜和 DEX 的相机清单权限仍写 `camera`。
 
 `present: false` 时提示缺少硬件，保留其他功能。`present: true` 仅说明系统报告存在，仍需按原流程点按、授权并处理调用失败。旧宿主没有此方法，或探测返回 `hardware_probe_failed` 时可沿用原调用流程。查询不会启动硬件或获取权限。
 
@@ -102,3 +102,9 @@
 - 验收要看真实画面。对准有水平线、文字和圆形的物体，确认方向正确、圆形未变成椭圆、画面居中且不覆盖控件。横竖屏、快速切换滤镜、先选滤镜再开预览都要验证，避免只看帧率和旋转日志。
 - 新宿主的片元着色器优先使用 highp，旧宿主或不支持时使用 mediump。噪声、哈希和颜色计算都要限制中间值范围，避免大系数三角函数和精度丢失。每档都用有明暗层次的同一场景对比原片、默认强度和两端强度。0% 应还原原片，100% 黑白应保留明暗层次且没有明显偏色。全黑、纯白、局部黑块都视为失败，即使渲染帧率正常。
 - 绑定 window.onPhoneHWCamera，处理 running、stopped 和 error。切后台释放资源，回来由用户重新开启。验证切换、横竖屏、退出重开和错误恢复。统计是预览管线采样，不能代表屏幕实际显示延迟。
+
+## 权限请求与重试
+
+麦克风会话在 `resume` 时若返回 `permission_pending`，宿主会结束旧会话。页面立即丢弃旧会话 ID，忽略它迟到的 `stopped`，显示「等待授权」并禁用启动和继续。收到 `onPhoneHWMicrophonePermission` 后恢复「开始」按钮，授权成功也必须由用户重新点按，调用 `session("start", "mic")` 创建新会话。不要继续使用旧 ID。相机和麦克风的授权回调仅在对应请求等待期间处理，`permission_cancelled` 表示取消，可返回待机重试。
+
+原生相机 `camera("start", ...)`、原生会话麦克风 `session("start", "mic")` / `session("resume", ...)` 和 DEX `dexSession("start", ...)` 必须在前台由真实点按触发，且声明对应权限。权限缺失时返回 `{ "error": "permission_pending" }`，此时会话或预览尚未启动；另一权限请求正在进行时返回 `permission_busy`。分别监听 `onPhoneHWCameraPermission`、`onPhoneHWMicrophonePermission` 和 `onPhoneHWBluetooth`，结果为 `{granted, error}`：允许后提示用户再次点按，拒绝或请求不可用时显示 error，不自动启动。DEX 同时需要相机和蓝牙时先申请相机，再由后续点按申请蓝牙；两者获准后再点按启动。显式 `requestCamera()`、`requestBluetooth()` 仍返回 accepted 表示请求受理，结果由相同回调提供。

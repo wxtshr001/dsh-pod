@@ -20,8 +20,8 @@
   let lastSample = 0;
 
   const messages = {
-    NotAllowedError: '相机权限被拒绝或未授予。请确认系统权限与页面授权后，再点按开启。',
-    PermissionDeniedError: '相机权限被拒绝。请在系统设置中允许 DSH Pod 使用相机，再重试。',
+    NotAllowedError: '相机尚未开启。请再次点按开启并确认授权。若之前已拒绝，请检查系统相机权限。',
+    PermissionDeniedError: '相机尚未开启。请检查页面和系统相机权限，再点按开启。',
     NotFoundError: '没有找到可用的相机。',
     NotReadableError: '相机暂时无法读取，可能正在被其他应用使用。请关闭占用相机的应用后重试。',
     OverconstrainedError: '相机不支持当前预览配置。',

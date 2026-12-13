@@ -5,6 +5,11 @@ final class WebMediaPolicy {
     static final String VIDEO = "android.webkit.resource.VIDEO_CAPTURE";
     static final String AUDIO = "android.webkit.resource.AUDIO_CAPTURE";
 
+    // Hash navigation stays in the same document. Keep the entire pre-fragment URL exact.
+    static boolean isEntry(String entry, String url) {
+        return url != null && (url.equals(entry) || url.startsWith(entry + "#"));
+    }
+
     static boolean allowed(String expectedOrigin, String requestOrigin, String[] resources,
                            boolean camera, boolean microphone) {
         if (expectedOrigin == null || requestOrigin == null ||

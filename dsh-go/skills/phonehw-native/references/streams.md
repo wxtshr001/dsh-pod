@@ -23,8 +23,8 @@ startButton.onclick = () => {
 stopButton.onclick = () => PhoneHW.stream("stop", JSON.stringify({type: "accelerometer"}));
 ```
 
-事件的 `state` 为 `started`、`sample`、`stopped` 或 `error`，失败可能为 `unavailable`、`cancelled`、`busy`、`permission_denied` 或 `permission_unavailable`。传感器样本的 `values`：加速度为 m/s²、陀螺仪为 rad/s、磁场为 μT，均为 `[x,y,z]`；光照为 lux、接近为 cm、气压为 hPa，均为单值数组。传感器读取间隔至少 250 毫秒，所有传感器合计每个一秒窗口最多发送 10 次；实际速率取决于设备与其他订阅。定位读取间隔至少 5 秒，仅提供坐标与可用时的精度，不提供历史、速度、高度或设备标识。
+事件的 `state` 为 `permission_granted`、`started`、`sample`、`stopped` 或 `error`，失败可能为 `unavailable`、`cancelled`、`busy`、`permission_denied` 或 `permission_unavailable`。传感器样本的 `values`：加速度为 m/s²、陀螺仪为 rad/s、磁场为 μT，均为 `[x,y,z]`；光照为 lux、接近为 cm、气压为 hPa，均为单值数组。传感器读取间隔至少 250 毫秒，所有传感器合计每个一秒窗口最多发送 10 次；实际速率取决于设备与其他订阅。定位读取间隔至少 5 秒，仅提供坐标与可用时的精度，不提供历史、速度、高度或设备标识。
 
-定位每次开始均需在宿主原生对话框明确确认，还需要 Android 前台位置授权。Android 清单已声明 `ACCESS_COARSE_LOCATION` 和 `ACCESS_FINE_LOCATION`；用户选择近似位置时只按系统授权使用近似位置。首次系统授权完成后不会自动开始采集，请用户再次点按并确认；若页面当时仍在前台，可能收到 `permission_granted` 或拒绝事件。系统弹窗可能暂停页面，所以不要依赖一定能收到该事件。设备没有可用传感器或定位提供程序时会收到 `unavailable`。
+定位每次开始均需在宿主原生对话框明确确认，还需要 Android 前台位置授权。Android 清单已声明 `ACCESS_COARSE_LOCATION` 和 `ACCESS_FINE_LOCATION`。用户选择近似位置时只使用近似位置。若系统弹窗暂停页面，原页面恢复前台后再收到授权结果。收到 `permission_granted` 后提示用户再次点按并确认，宿主不会自动开始采集。设备没有可用传感器或定位提供程序时会收到 `unavailable`。
 
 `stop` 按类型注销，不需要点击；页面暂停、离开、导航或销毁时宿主自动停止所有订阅，不会在恢复后自动重启，也不保证向已隐藏页面发送 stopped。页面应清理自己的显示与定时器，恢复后由用户再次点按。不要静默保存或传输原始位置与传感器数据。

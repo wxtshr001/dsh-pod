@@ -34,6 +34,7 @@ final class PageStreams {
     private static final long LOCATION_INTERVAL_MS = 5000;
 
     private final Activity activity;
+    private final PagePermissions permissionGate;
     private final BooleanSupplier authorized;
     private final Consumer<String> emit;
     private final SensorManager sensors;
@@ -46,11 +47,12 @@ final class PageStreams {
     // the second sensor when the platform delivers both on the same clock tick.
     private long windowStart;
     private int delivered;
-    private boolean locationPermissionPending;
+    private String locationPermissionResult;
     private boolean closed;
 
-    PageStreams(Activity activity, BooleanSupplier authorized, Consumer<String> emit) {
+    PageStreams(Activity activity, PagePermissions permissionGate, BooleanSupplier authorized, Consumer<String> emit) {
         this.activity = activity;
+        this.permissionGate = permissionGate;
         this.authorized = authorized;
         this.emit = emit;
         sensors = (SensorManager) activity.getSystemService(Context.SENSOR_SERVICE);
@@ -91,6 +93,14 @@ final class PageStreams {
             case "pressure" -> Sensor.TYPE_PRESSURE;
             default -> -1;
         };
+    }
+
+    boolean hasSupportedSensor() {
+        if (sensors == null) return false;
+        for (String type : new String[]{"accelerometer", "gyroscope", "magnetometer", "light", "proximity", "pressure"}) {
+            if (sensors.getDefaultSensor(sensorType(type)) != null) return true;
+        }
+        return false;
     }
 
     private void startSensor(String type) {
@@ -135,7 +145,7 @@ final class PageStreams {
 
     private void confirmLocation() {
         if (locationListener != null) { state("location", "started", null); return; }
-        if (locationDialog != null || locationPermissionPending) {
+        if (!permissionGate.begin(LOCATION_PERMISSION_REQUEST)) {
             state("location", "error", "busy"); return;
         }
         locationDialog = new AlertDialog.Builder(activity)
@@ -143,27 +153,39 @@ final class PageStreams {
                 .setMessage("仅在此页面位于前台时持续获取位置。离开页面后将停止。")
                 .setPositiveButton("允许", (dialog, which) -> {
                     locationDialog = null;
-                    if (!authorized.getAsBoolean() || closed) return;
+                    if (!authorized.getAsBoolean() || closed) {
+                        permissionGate.finish(LOCATION_PERMISSION_REQUEST);
+                        return;
+                    }
                     if (!hasLocationPermission()) {
-                        locationPermissionPending = true;
                         try {
                             activity.requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
                                     Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_PERMISSION_REQUEST);
                         } catch (RuntimeException e) {
-                            locationPermissionPending = false;
+                            permissionGate.finish(LOCATION_PERMISSION_REQUEST);
                             state("location", "error", "permission_unavailable");
                         }
-                    } else startLocation();
+                    } else {
+                        permissionGate.finish(LOCATION_PERMISSION_REQUEST);
+                        startLocation();
+                    }
                 })
                 .setNegativeButton("取消", (dialog, which) -> {
                     locationDialog = null;
+                    permissionGate.finish(LOCATION_PERMISSION_REQUEST);
                     state("location", "error", "cancelled");
                 })
                 .setOnCancelListener(dialog -> {
                     locationDialog = null;
+                    permissionGate.finish(LOCATION_PERMISSION_REQUEST);
                     state("location", "error", "cancelled");
                 }).create();
-        locationDialog.show();
+        try { locationDialog.show(); }
+        catch (RuntimeException unavailable) {
+            locationDialog = null;
+            permissionGate.finish(LOCATION_PERMISSION_REQUEST);
+            state("location", "error", "permission_unavailable");
+        }
     }
 
     private boolean hasLocationPermission() {
@@ -172,12 +194,20 @@ final class PageStreams {
     }
 
     /** Call from Activity.onRequestPermissionsResult; result never restarts a subscription. */
-    void permissionResult(int requestCode) {
-        if (requestCode != LOCATION_PERMISSION_REQUEST || !locationPermissionPending) return;
-        locationPermissionPending = false;
-        // The activity may still be paused; no callback or restart is delivered in that state.
-        if (authorized.getAsBoolean()) state("location", hasLocationPermission() ? "permission_granted" : "error",
-                hasLocationPermission() ? null : "permission_denied");
+    void permissionResult(int requestCode, int[] grants) {
+        if (requestCode != LOCATION_PERMISSION_REQUEST || !permissionGate.finish(requestCode) || closed) return;
+        locationPermissionResult = hasLocationPermission() ? "permission_granted"
+                : grants == null || grants.length == 0 ? "cancelled" : "permission_denied";
+        deliverPermissionResult();
+    }
+
+    // The Android permission dialog can return before the WebView has resumed.
+    void deliverPermissionResult() {
+        if (closed || locationPermissionResult == null || !authorized.getAsBoolean()) return;
+        String result = locationPermissionResult;
+        locationPermissionResult = null;
+        if ("permission_granted".equals(result)) state("location", result, null);
+        else state("location", "error", result);
     }
 
     private void startLocation() {
@@ -224,7 +254,11 @@ final class PageStreams {
 
     private void stop(String type, boolean notify) {
         if ("location".equals(type)) {
-            if (locationDialog != null) { locationDialog.dismiss(); locationDialog = null; }
+            if (locationDialog != null) {
+                locationDialog.dismiss();
+                locationDialog = null;
+                permissionGate.finish(LOCATION_PERMISSION_REQUEST);
+            }
             if (locationListener != null && locations != null) {
                 try { locations.removeUpdates(locationListener); } catch (RuntimeException ignored) { }
                 locationListener = null;

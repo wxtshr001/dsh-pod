@@ -10,6 +10,17 @@ New-Item -ItemType Directory -Force build/hub-tests | Out-Null
 & "$env:JAVA_HOME/bin/java.exe" -cp build/hub-tests io.github.localsensorbridge.CameraSessionGateTest
 & "$env:JAVA_HOME/bin/javac.exe" -encoding UTF-8 -d build/hub-tests tests/jvm/WebMediaPolicyTest.java app/src/main/java/io/github/localsensorbridge/WebMediaPolicy.java
 & "$env:JAVA_HOME/bin/java.exe" -ea -cp build/hub-tests io.github.localsensorbridge.WebMediaPolicyTest
+& "$env:JAVA_HOME/bin/javac.exe" -encoding UTF-8 -d build/hub-tests tests/jvm/PagePermissionsTest.java app/src/main/java/io/github/localsensorbridge/PagePermissions.java
+& "$env:JAVA_HOME/bin/java.exe" -ea -cp build/hub-tests io.github.localsensorbridge.PagePermissionsTest
+~~~
+
+以下测试校验相机探测与其他错误码的隔离，以及 Vulkan 特性列表缺失时的返回值。需要 Android SDK 36，运行时把 org.json 放在 Android 桩库前面。
+
+~~~powershell
+$platform = "$env:ANDROID_HOME/platforms/android-36/android.jar"
+$sources = (Get-ChildItem app/src/main/java/io/github/localsensorbridge/*.java).FullName
+& "$env:JAVA_HOME/bin/javac.exe" --release 17 -encoding UTF-8 -cp $platform -d build/hub-tests $sources tests/java/io/github/localsensorbridge/CapabilityFallbackTest.java
+& "$env:JAVA_HOME/bin/java.exe" -ea -cp "build/hub-tests;$env:JSON_JAR;$platform" io.github.localsensorbridge.CapabilityFallbackTest
 ~~~
 
 ~~~powershell
