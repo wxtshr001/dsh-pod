@@ -4,13 +4,15 @@
 
 ---
 
+> **要完整 APK？** 直接看[第 3 节](#3-从独立源码构建)。第 2 节是单独开发桥接层的 Windows 路径，完整构建不依赖该步骤。已有集成包时从[第 4 节](#4-手机侧-ubuntu-环境初始化)开始。
+
 ## 1. 环境前置条件
 
 | 组件 | 推荐版本 / 说明 |
 | --- | --- |
 | **JDK** | JDK 17 及以上（设置 `JAVA_HOME`） |
 | **Android SDK / Build Tools** | Android SDK 36，Build Tools `36.0.0`，`cmdline-tools/latest`（设置 `ANDROID_HOME`） |
-| **Android NDK** | NDK `27.2.12479018` |
+| **Android NDK** | PhoneHW 使用 `27.2.12479018`，Flutter 3.47.7 主应用还需 `28.2.13676358` |
 | **Python / Node** | Python 3.11+，Node.js 20+（用于打包脚本与回归测试） |
 | **设备目标** | Android 12+（API 31+）`arm64-v8a` |
 
@@ -41,6 +43,19 @@
 ## 3. 从独立源码构建
 
 按[本地候选构建与发行检查](RELEASE.md)导出完整源码，从导出目录构建 Android arm64。应用 ID 为 `io.github.dshpod.app`，调试版额外带 `.debug` 后缀。上游的 `--run` 和 `--side` 均不用于本项目。
+
+从本仓库根目录准备源码。以下示例使用 Linux x86_64，先确认 [Flutter、JDK、Android SDK 及交叉编译器](RELEASE.md#构建-android-arm64) 已就绪。
+
+```bash
+git clone https://github.com/ccch1mneyyy/dsh-Go.git ../dsh-upstream
+python3 -B dsh-go/prepare_source.py ../dsh-upstream
+cd build/dsh-pod
+sha256sum -c SHA256SUMS
+cd phonehw
+bash dsh-go/build-local.sh debug
+```
+
+脚本读取上游固定提交，并在新目录中应用 PhoneHW、独立应用标识、服务配置与黑虎鲸素材。APK 输出在 `build/dsh-pod/upstream/app/build/app/outputs/flutter-apk/`，手机端技能归档在 `build/dsh-pod/phonehw/build/phonehw-native.tar.gz`（均相对原仓库根目录）。完整依赖及签名步骤见[发行指南](RELEASE.md)。
 
 历史 [Windows 重打包](../dsh-go/packaging/README.md)只用于核对旧版问题。原 APK 中的图片和预编译 Flutter 代码不会被这种方式替换，禁止将输出当作独立版发布。
 

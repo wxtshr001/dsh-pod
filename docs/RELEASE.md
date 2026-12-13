@@ -1,6 +1,6 @@
 # DSH Pod 本地候选构建与发行检查
 
-**仅限本地验收，尚未发行。** DSH Pod 是独立衍生版。公开前需确认名称权利、应用 ID 所有权和维护渠道。本流程不上传、不推送、不创建 Release，也不联系上游。
+**开发源码已公开，尚未发行正式 APK。** DSH Pod 是独立衍生版。发行 APK 前需确认名称权利、应用 ID 所有权和维护渠道。本流程不上传、不推送、不创建 Release，也不联系上游。
 
 ## 准备源码
 
@@ -13,18 +13,18 @@ cd build/dsh-pod
 sha256sum -c SHA256SUMS
 ```
 
-`DSH-Pod-local-source.zip` 包含已应用修改的 Android/Flutter 与运行时源码 `upstream/`、本项目 `phonehw/` 和说明文件。基于 c38c48e12ca8f44ff39259394892c1704d144048，从干净树剔除上游站点、受限素材、截图、其他平台和无关测试资源。独立源码使用当前工作区内容，包括允许目录下未提交但未被 Git 忽略的文件。公开前从已审核的干净提交重新导出，并逐项复核归档。不要上传工作目录、旧 APK、签名文件或上游原始素材历史。
+`DSH-Pod-local-source.zip` 包含已应用修改的 Android/Flutter 与运行时源码 `upstream/`、本项目 `phonehw/` 和说明文件。基于 c38c48e12ca8f44ff39259394892c1704d144048，从干净树剔除上游站点、受限素材、截图、其他平台和无关测试资源。独立源码使用当前工作区内容，包括允许目录下未提交但未被 Git 忽略的文件。发行 APK 前从已审核的干净提交重新导出，并逐项复核归档。不要上传工作目录、旧 APK、签名文件或上游原始素材历史。
 
 ## 构建 Android arm64
 
-Linux x86_64，建议 Ubuntu 22.04 或 24.04。需要 Git、Bash、Python 3.11+、Node、npm、tar、unzip、curl、GNU make、gcc-aarch64-linux-gnu、libc6-dev-arm64-cross。上游工具链固定 Flutter 3.47.7、JDK 17，还要安装 PhoneHW 使用的 SDK 36 与 NDK 27.2.12479018。构建会联网下载 Flutter、Gradle、Maven、Pub 和运行时依赖。先检查上游脚本和 SDK 许可，按需在独立 Linux 构建环境准备。
+Linux x86_64，建议 Ubuntu 22.04 或 24.04。需要 Git、Bash、Python 3.11+、Node、npm、tar、unzip、curl、GNU make、gcc-aarch64-linux-gnu、libc6-dev-arm64-cross。上游工具链固定 Flutter 3.47.7、JDK 17，主应用需要 NDK 28.2.13676358，PhoneHW 另需 SDK 36 与 NDK 27.2.12479018。构建会联网下载 Flutter、Gradle、Maven、Pub 和运行时依赖。先检查上游脚本和 SDK 许可，按需在独立 Linux 构建环境准备。
 
 ```bash
 # 在解压根目录执行。已有相同工具链时可跳过 setup，按实际环境设置 PATH、JAVA_HOME 和 ANDROID_HOME。
 cd upstream
 bash tooling/setup-toolchain.sh
 source tooling/env.sh
-sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018'
+sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'ndk;28.2.13676358'
 cd ../phonehw
 bash dsh-go/build-local.sh debug
 ```

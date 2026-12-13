@@ -10,7 +10,7 @@ The current worktree contains the following candidate DSH Pod materials, separat
 
 The Orca pet package currently identifies its license as AGPL-3.0 in `pack.json`; verify that the person applying that license has the rights to do so before release. Ownership and licensing authority for the DSH Pod name, logos, and other project artwork are pending verification. This notice makes no claim of registered trademark rights and grants no separate permission to reuse these materials.
 
-DSH Pod has not been publicly released. Verify the source and rights for the artwork, and confirm that generated assets match the ones in any future APK before describing them as release assets.
+The DSH Pod development sources are public. No official APK has been released. Verify the source and rights for the artwork, and confirm that generated assets match the ones in any future APK before describing them as release assets.
 
 ## DSH Go upstream materials
 

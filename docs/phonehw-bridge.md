@@ -6,13 +6,23 @@
 
 ## 1. 概述与信任前提
 
-PhoneHW 0.3 在 DSH Pod 的 Android 进程内完成采集和编码，Ubuntu（tawcroot）进程通过 **PHW3 共享内存协议**调用。桥接服务严格校验**同一应用 UID** 和**每次服务启动生成的新令牌**。命令中的 `GET`、`POST` 与 `/v1/...` 仅保留为操作名，共享页内以整数标识操作类型。
+PhoneHW 0.3 在 DSH Pod 的 Android 进程内完成采集和编码，手机内的 Ubuntu 进程通过 **PHW3 共享内存协议**调用。桥接服务校验**同一应用 UID** 和**每次服务启动生成的新令牌**。命令中的 `GET`、`POST` 与 `/v1/...` 仅保留为操作名，共享页内以整数标识操作类型。
 
 - 令牌在 Android 桥接服务重启后失效。
 - Ubuntu 内各进程与 Android 宿主共享同一应用 UID，**只运行机主完全信任的来宾程序**。
 - 打开集成版的「手机传感器桥接」桌面入口，可按需授予权限并启停服务。通知栏可随时停止服务。录屏需按次单独授权，NFC 读标签时需保持桥接界面可见。
 
 ---
+
+### 选哪个入口
+
+| 目标 | 入口 | 需要准备 |
+| --- | --- | --- |
+| 直接使用本地工具 | 桌面「我的应用」 | 已发布的 Android 本地版本 |
+| 在对话里创建或修改工具 | DSH Pod 对话与「我的应用」面板 | 手机端技能、构建环境和面板注册 |
+| 在 Ubuntu 采集硬件数据 | 「手机传感器桥接」和下方 SDK | 同一应用身份、桥接服务、对应权限和本次会话令牌 |
+
+桥接服务令牌与托管页面的会话令牌用途不同，不能互换。不要把令牌写入工程、截图或对话。参见[部署步骤](build-and-deploy.md#4-手机侧-ubuntu-环境初始化)和[隐私说明](../PRIVACY.md)。
 
 ## 2. Ubuntu 快速开始
 
@@ -87,7 +97,7 @@ Python 媒体借用接口（`camera_frames` / `audio_blocks`）与 C 语言完�
 
 - **手机端 C 原生插件**：先在手机端编译，再通过 `POST /v1/plugin/run` 交由 `libphonehw_runner.so` 独立子进程执行（默认关闭，仅对可信代码开启），详见 [plugins/README.md](../plugins/README.md)。
 - **真机与模拟器探针**：
-  - 真机通道探针：`./build.ps1 -Probe` 后运行 `python probe/run.py --serial <设备序列号>`（荣耀 WKL-AN80 与 Ubuntu glibc 2.39 已通过鉴权、错误、断开重连、三种池各 24 次完整性校验及 Turnip 导入内容检查）。
+  - 真机通道探针：`./build.ps1 -Probe` 后运行 `python probe/run.py --serial <设备序列号>`。
   - 模拟器验证：在 Android 36 `x86_64` 模拟器运行 `./probe/emulator.ps1 -Serial <serial>`，覆盖 640×480 I420 与 16 kHz 单声道 S16LE 采集与原生客户端。
   - 完整通道检查结果见 [dsh-go/HARDWARE-CHECK.md](../dsh-go/HARDWARE-CHECK.md)。
 

@@ -1,6 +1,6 @@
 # Third-party notices
 
-DSH Pod has not been publicly released. This file records third-party components identified in the source tree and build configuration. It is not yet a verified inventory of any APK or Ubuntu toolchain archive. Before attaching a binary, generate and review its dependency inventory and include the applicable licenses and notices in that artifact or in a version-matched source archive.
+The DSH Pod development sources are public. No official APK has been released. This file records third-party components identified in the source tree and build configuration. It is not yet a verified inventory of any APK or Ubuntu toolchain archive. Before attaching a binary, generate and review its dependency inventory and include the applicable licenses and notices in that artifact or in a version-matched source archive.
 
 ## DSH Go host
 
