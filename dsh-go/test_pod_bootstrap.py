@@ -9,6 +9,7 @@ import tempfile
 import unittest
 import zipfile
 
+from prepare_source import BASE
 from pod_bootstrap import stage_bootstrap, _REGISTER
 
 
@@ -111,7 +112,7 @@ fs.appendFileSync(path.join(process.env.HOME, 'dsh-calls'), 'add\\n')
             bundle = root / 'source.zip'
             path = 'app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/DshProcess.kt'
             subprocess.run(['git', '-C', os.environ['DSH_POD_UPSTREAM'], 'archive', '--format=zip', '-o', str(bundle),
-                            'c38c48e12ca8f44ff39259394892c1704d144048', path], check=True)
+                            BASE, path], check=True)
             with zipfile.ZipFile(bundle) as source:
                 source.extractall(root)
             stage_bootstrap(root)

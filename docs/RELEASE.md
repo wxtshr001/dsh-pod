@@ -13,7 +13,7 @@ cd build/dsh-pod
 sha256sum -c SHA256SUMS
 ```
 
-`DSH-Pod-local-source.zip` 包含已应用修改的 Android/Flutter 与运行时源码 `upstream/`、本项目 `phonehw/` 和说明文件。基于 c38c48e12ca8f44ff39259394892c1704d144048，从干净树剔除上游站点、受限素材、截图、其他平台和无关测试资源。独立源码使用当前工作区内容，包括允许目录下未提交但未被 Git 忽略的文件。发行 APK 前从已审核的干净提交重新导出，并逐项复核归档。不要上传工作目录、旧 APK、签名文件或上游原始素材历史。
+`DSH-Pod-local-source.zip` 包含已应用修改的 Android/Flutter 与运行时源码 `upstream/`、本项目 `phonehw/` 和说明文件。基于 94dec6671cd570ea8c168a8f4aa0dd8b01dadfe1，从干净树剔除上游站点、受限素材、截图、其他平台和无关测试资源。独立源码使用当前工作区内容，包括允许目录下未提交但未被 Git 忽略的文件。发行 APK 前从已审核的干净提交重新导出，并逐项复核归档。不要上传工作目录、旧 APK、签名文件或上游原始素材历史。
 
 ## 构建 Android arm64
 

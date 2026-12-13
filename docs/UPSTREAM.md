@@ -4,7 +4,7 @@
 
 - 项目：[DSH Go](https://github.com/ccch1mneyyy/dsh-Go)
 - 作者与贡献者：以仓库中的版权声明和贡献记录为准
-- 本次准备所依据的上游提交：`c38c48e12ca8f44ff39259394892c1704d144048`
+- 本次准备所依据的上游提交：`94dec6671cd570ea8c168a8f4aa0dd8b01dadfe1`
 - 上游代码许可证：GNU Affero General Public License v3.0（AGPL-3.0）
 
 本项目在上游基础上集成和开发 PhoneHW、Android 托管应用管理与相关工具。上游名称仅用于来源和兼容性说明。本项目与 DSH Go 原作者、DeepSeek 及其他上游服务提供方无官方隶属关系。

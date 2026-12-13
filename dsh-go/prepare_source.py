@@ -11,7 +11,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-BASE = "c38c48e12ca8f44ff39259394892c1704d144048"
+BASE = "94dec6671cd570ea8c168a8f4aa0dd8b01dadfe1"
 INPUTS = ("app", "packages", "runtime", "sdk", "tooling", "docs/architecture.md",
           "LICENSE", "THIRD_PARTY_NOTICES.md", ".gitattributes", ".gitignore")
 OMIT = ("packages/dartssh2/test/", "app/ios/", "app/ohos/", "tooling/ios/", "tooling/ohos/", "app/test/",

@@ -5,7 +5,7 @@ import re
 NAME = "DSH Pod"
 APP_ID = "io.github.dshpod.app"
 VERSION = "1.0.0+1"
-UPSTREAM = "1.8.2+1"
+UPSTREAM = "1.9.0+1"
 NS = "io.github.ccch1mneyyy.dsh_app"
 
 # The upstream uses a debug signing fallback and a preview track called DSH Run.
@@ -189,7 +189,7 @@ def stage_identity(root):
     meta = once(meta, "static const wordmark = 'DSH';", "static const wordmark = name;")
     info.write_text(meta, "utf-8", newline="\n")
 
-    # minApp compares upstream DSH protocol versions. Don't reject compatible 1.8.x plugins.
+    # minApp compares upstream DSH protocol versions. Keep compatibility tied to the underlying DSH Go version.
     for rel in ("plugins/native/native_state.dart", "state/plugins/plugin_market.dart",
                 "state/workshop_dependencies.dart", "state/hosts_state.dart", "state/bots_state.dart",
                 "ui/share/share_panel.dart"):

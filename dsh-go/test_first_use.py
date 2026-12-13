@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 
+from prepare_source import BASE
 from first_use import bundle, stage_toolchains
 
 HERE = Path(__file__).resolve().parent
@@ -98,7 +99,7 @@ class FirstUse(unittest.TestCase):
         for path in ("build-runtime.sh", "lib/rtbuild.py"):
             (runtime / path).write_bytes(subprocess.check_output([
                 "git", "-C", os.environ["DSH_POD_UPSTREAM"], "show",
-                "c38c48e12ca8f44ff39259394892c1704d144048:runtime/" + path]))
+                f"{BASE}:runtime/{path}"]))
         stage_toolchains(self.root)
         recipe = (runtime / "lib/rtbuild.py").read_text(encoding="utf8")
         compile(recipe, "rtbuild.py", "exec")

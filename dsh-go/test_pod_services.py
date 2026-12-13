@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import zipfile
 
+from prepare_source import BASE
 from pod_services import stage_services
 from pod_identity import guide_copy
 
@@ -25,7 +26,7 @@ class ServiceTest(unittest.TestCase):
             root = Path(folder)
             archive = root / "source.zip"
             subprocess.run(["git", "-C", os.environ["DSH_POD_UPSTREAM"], "archive", "--format=zip",
-                            "-o", str(archive), "c38c48e12ca8f44ff39259394892c1704d144048",
+                            "-o", str(archive), BASE,
                             "LICENSE", "app/pubspec.yaml", "app/lib", "app/assets/community",
                             "app/assets/skills", "app/assets/licenses", "site/share/viewer.js"], check=True)
             with zipfile.ZipFile(archive) as source:

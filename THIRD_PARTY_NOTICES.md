@@ -4,7 +4,7 @@ The DSH Pod development sources are public. No official APK has been released. T
 
 ## DSH Go host
 
-The PhoneHW DSH Go plugin, patches, and integration scripts in `dsh-go/` are licensed under the repository's AGPL-3.0 license. DSH Go is a separate upstream program, not included as Flutter source in this repository. Its source checkout and third-party notices need to match the exact host included in any repackaged APK. The audited upstream 1.8.2+1 snapshot at commit `c38c48e12ca8f44ff39259394892c1704d144048` is preserved in [`licenses/dsh-go/THIRD_PARTY_NOTICES.md`](licenses/dsh-go/THIRD_PARTY_NOTICES.md). The current packaging documentation pins another source revision, so verify the actual artifact before release.
+The PhoneHW DSH Go plugin, patches, and integration scripts in `dsh-go/` are licensed under the repository's AGPL-3.0 license. DSH Go is a separate upstream program, not included as Flutter source in this repository. Its source checkout and third-party notices need to match the exact host included in any repackaged APK. The audited upstream 1.9.0+1 snapshot at commit `94dec6671cd570ea8c168a8f4aa0dd8b01dadfe1` is preserved in [`licenses/dsh-go/THIRD_PARTY_NOTICES.md`](licenses/dsh-go/THIRD_PARTY_NOTICES.md). The legacy side-build documentation pins another source revision, so verify the actual artifact before release.
 
 ## Build tools and optional dependencies
 

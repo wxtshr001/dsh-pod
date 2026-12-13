@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import zipfile
 
+from prepare_source import BASE
 from pod_identity import APP_ID, NAME, VERSION, guide_copy, stage_identity, user_copy
 
 
@@ -37,7 +38,7 @@ class IdentityTest(unittest.TestCase):
             root = Path(directory)
             bundle = root / "fixture.zip"
             subprocess.run(["git", "-C", os.environ["DSH_POD_UPSTREAM"], "archive",
-                            "--format=zip", "-o", str(bundle), "c38c48e12ca8f44ff39259394892c1704d144048",
+                            "--format=zip", "-o", str(bundle), BASE,
                             "app/pubspec.yaml", "app/lib/state/app_info.dart", "app/lib/l10n/app_zh.arb",
                             "app/lib/plugins/native/native_state.dart", "app/lib/state/plugins/plugin_market.dart",
                             "app/lib/state/workshop_dependencies.dart", "app/lib/state/hosts_state.dart",
@@ -76,7 +77,7 @@ class IdentityTest(unittest.TestCase):
             app_info = (lib / "state/app_info.dart").read_text("utf-8")
             self.assertIn(f"name = '{NAME}'", app_info)
             self.assertIn(f"defaultValue: '{VERSION}'", app_info)
-            self.assertIn("protocolVersion = '1.8.2+1'", app_info)
+            self.assertIn("protocolVersion = '1.9.0+1'", app_info)
             self.assertIn("AppInfo.protocolVersion", (lib / "plugins/native/native_state.dart").read_text("utf-8"))
             self.assertIn('DSH Go 原作者', (lib / "l10n/app_zh.arb").read_text("utf-8"))
             self.assertIn(f'回到 {NAME}', (lib / "l10n/app_zh.arb").read_text("utf-8"))
