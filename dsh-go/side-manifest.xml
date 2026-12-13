@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only the trusted local DSH side variant opts into automatic page sessions. -->
+    <application>
+        <provider android:name="io.github.localsensorbridge.PageHost"
+            android:authorities="${applicationId}.phonehw" android:exported="false" />
+    </application>
+</manifest>

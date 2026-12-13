@@ -1,0 +1,9 @@
+body { margin:0; padding:24px; font:17px system-ui; background:#f4f7f8; color:#12393d }
+header { display:flex; align-items:center; gap:22px }
+main { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; max-width:440px; margin:12vh auto }
+button,input { font:inherit; border:0; border-radius:14px; padding:16px }
+button { background:#00665c; color:white }
+#back { color:#00665c; background:#dcece8; padding:10px 14px }
+input { min-width:0; box-sizing:border-box; width:100%; font-size:28px; border:1px solid #c4d5d5 }
+output { margin-top:28px; font-size:36px; overflow-wrap:anywhere }
+small { color:#45696b }

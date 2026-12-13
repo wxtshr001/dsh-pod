@@ -1,0 +1,20 @@
+.gradle/
+.idea/
+**/build/
+local.properties
+__pycache__/
+
+# Signing and private local configuration
+*.jks
+*.keystore
+*.p12
+*.key
+*.pem
+key.properties
+.env
+.env.*
+*.apk
+*.aab
+*.idsig
+*.apks
+*.pyc

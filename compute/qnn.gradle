@@ -1,0 +1,22 @@
+// Applied from app/build.gradle.kts only for an explicit -PphonehwQnn=true build.
+android {
+    defaultConfig {
+        ndk { abiFilters.add('arm64-v8a') }
+    }
+    sourceSets {
+        main {
+            java.srcDir(rootProject.file('compute/qnn-src'))
+            assets.srcDir(rootProject.file('compute/qnn-assets'))
+        }
+    }
+    packaging {
+        // FastRPC loads architecture-specific DSP skeleton libraries from real files.
+        jniLibs.useLegacyPackaging = true
+    }
+}
+
+dependencies {
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.30.0'
+    implementation 'com.qualcomm.qti:onnxruntime-android-qnn:2.9.0'
+    implementation 'com.qualcomm.qti:qnn-runtime:2.53.0'
+}

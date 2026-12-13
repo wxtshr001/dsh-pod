@@ -1,0 +1,235 @@
+#!/bin/sh
+set -eu
+base=/opt/phonehw
+apps_base=${PHONEHW_APPS_DIR:-$HOME/apps}
+skill=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+checker="$HOME/.dsh/skills/dsh-go-plugin/kit/bin/check.mjs"
+shared_doctor() {
+    command -v node >/dev/null
+    for file in "$base/libphonehw.so.3" /.phonehw-page-token; do
+        test -s "$file" || { echo "Missing $file" >&2; exit 1; }
+    done
+    test -x "$base/page"
+}
+doctor_native() {
+    shared_doctor
+    command -v sha256sum >/dev/null
+    for file in "$base/toolchain/cc" "$base/phonehw_plugin.h"; do
+        test -s "$file" || { echo "Missing $file" >&2; exit 1; }
+    done
+    sh "$base/toolchain/cc" --version
+}
+doctor_dex() {
+    shared_doctor
+    for file in build-dex.sh d8.jar android.jar phonehw-api.jar jdk/bin/jar; do
+        test -s "$base/java/$file" || { echo "Missing $base/java/$file" >&2; exit 1; }
+    done
+    "$base/java/jdk/bin/javac" -version
+    "$base/java/jdk/bin/java" -cp "$base/java/d8.jar" com.android.tools.r8.D8 --version
+}
+doctor_dev() {
+    for tool in git python3 node grep find; do
+        if command -v "$tool" >/dev/null 2>&1; then
+            echo "ok: $tool"
+        else
+            echo "Missing $tool" >&2
+            exit 1
+        fi
+    done
+    if command -v rg >/dev/null 2>&1; then
+        echo "ok: rg"
+    else
+        echo "rg not found; fallback to grep"
+    fi
+}
+project_type() {
+    node -e 'const s=require("./package.json").phonehw;if(s?.schema===3){const m=s.modules||[];const native=m.some(x=>x.type==="native"||x.type==="session");const dex=m.some(x=>x.type==="dex");process.stdout.write(native&&dex?"hybrid":native?"native":dex?"dex":m.length===0?"web":"unknown")}else process.stdout.write((s&&s.backend&&s.backend.type)||"native")'
+}
+project_kind() {
+    node -e 'const p=require("./package.json")
+      const inline=p.phonehw?.schema===1 || (!("phonehw" in p) && require("fs").existsSync("index.mjs"))
+      console.log(inline ? "inline" :
+        p.dsh || p.dshGo || p.exports?.["./cordis.patch.yml"] || p.main==="index.mjs" ? "plugin" : "managed")'
+}
+release() {
+    node "$skill/scripts/release.mjs" "$@"
+}
+hub_install() {
+    node "$checker" "$skill/hub" --load || return 1
+    if node "$skill/scripts/library.mjs" hub-status >/dev/null; then
+        echo '我的应用已注册。若入口未更新，请重新加载插件。'
+        return 0
+    else
+        test "$?" = 2 || { echo 'Hub registration conflict. Check hub-status.' >&2; return 1; }
+    fi
+    dsh plugin --profile web add "$skill/hub" || return 1
+    node "$skill/scripts/library.mjs" hub-status || return 1
+    echo '已注册「我的应用」，请在对话＋中核对。若未出现，请重新加载插件。'
+}
+limit_history() {
+    test -d .git && test ! -L .git && test -f package.json || return 1
+    test "$(git rev-parse --git-dir)" = .git || return 1
+    node -e 'const p=require("./package.json"); if(!p.phonehw || !p.name?.startsWith("dsh-go-")) process.exit(1)' || return 1
+    hook=.git/hooks/post-commit
+    if git config --get core.hooksPath >/dev/null || [ -L .git/hooks ] || [ -L "$hook" ]; then return 1; fi
+    if [ -e "$hook" ]; then
+        cmp -s "$skill/scripts/trim-history.sh" "$hook" || return 1
+    else
+        mkdir -p .git/hooks || return 1
+        cp "$skill/scripts/trim-history.sh" "$hook" || return 1
+        chmod +x "$hook" || return 1
+    fi
+    sh "$hook"
+}
+build_native() {
+    test -s backend.c || { echo 'Missing backend.c for default build' >&2; exit 1; }
+    if node "$skill/scripts/cache.mjs" check native backend.so >/dev/null 2>&1; then
+        echo 'Build cache hit: native'
+        sha256sum backend.so
+        return
+    fi
+    temp=$(mktemp ./backend.XXXXXX)
+    trap 'rm -f "$temp"' EXIT
+    sh "$base/toolchain/cc" -I"$base" -Wall -Wextra -Werror -O2 -shared -fPIC backend.c -o "$temp"
+    mv "$temp" backend.so
+    trap - EXIT
+    node "$skill/scripts/cache.mjs" mark native backend.so >/dev/null 2>&1 || :
+    sha256sum backend.so
+}
+build_dex() {
+    test -d java || { echo 'Missing java/ for default build' >&2; exit 1; }
+    test -s "$base/java/build-dex.sh" || { echo "Missing $base/java/build-dex.sh" >&2; exit 1; }
+    if node "$skill/scripts/cache.mjs" check dex backend.dex >/dev/null 2>&1; then
+        echo 'Build cache hit: dex'
+        return
+    fi
+    sh "$base/java/build-dex.sh" java backend.dex
+    node "$skill/scripts/cache.mjs" mark dex backend.dex >/dev/null 2>&1 || :
+}
+case "${1:-}" in
+    limit-history) limit_history || { echo 'Cannot enable local tool history limit' >&2; exit 1; } ;;
+    hub-install) test "$#" = 1 || exit 2; hub_install ;;
+    hub-status|inventory|clean-link) node "$skill/scripts/library.mjs" "$@" ;;
+    clean-build) shift; node "$skill/scripts/cache.mjs" clean "$@" ;;
+    agent) shift; node "$skill/scripts/agent.mjs" "$@" ;;
+    doctor)
+        case "${2:-native}" in
+            native) doctor_native ;;
+            session) doctor_native; grep -q phonehw_session "$base/phonehw_plugin.h" ;;
+            dex) doctor_dex ;;
+            hybrid) doctor_native && doctor_dex ;;
+            web|camera) shared_doctor ;;
+            dev) doctor_dev ;;
+            *) echo 'Usage: plugin.sh doctor [web|native|dex|session|hybrid|camera|dev]' >&2; exit 2 ;;
+        esac ;;
+    new)
+        id=${2:?project-id}; title=${3:?title}; shift 3
+        type=native; permission=; plugin=
+        if [ "$#" -gt 0 ] && [ "$1" != --plugin ]; then type=$1; shift; fi
+        if [ "$#" -gt 0 ] && [ "$1" != --plugin ]; then permission=$1; shift; fi
+        if [ "${1:-}" = --plugin ]; then plugin=1; shift; fi
+        test "$#" = 0 || exit 2
+        node -e 'if (!/^[a-z][a-z0-9-]{0,35}$/.test(process.argv[1]) || !process.argv[2].trim() || [...process.argv[2]].length>8 || !["web","native","dex","session","hybrid","camera"].includes(process.argv[3])) throw Error("Use a lowercase slug, a 1-8 character title, and web/native/dex/session/hybrid/camera backend")' "$id" "$title" "$type"
+        case "$type:$permission" in *:|session:microphone|hybrid:ir.transmit) ;; *) echo 'Invalid permission' >&2; exit 2 ;; esac
+        if [ -f "$base/$id/package.json" ]; then
+            echo "Existing project: $base/$id" >&2
+            exit 1
+        fi
+        mkdir -p "$apps_base"
+        mkdir "$apps_base/$id"
+        cd "$apps_base/$id"
+        cp "$skill/assets/index.html" "$skill/assets/style.css" "$skill/assets/ui.js" .
+        if [ -n "$plugin" ]; then cp "$skill/assets/index.mjs" .; fi
+        if [ "$type" = dex ]; then
+            cp -R "$skill/assets/java" .
+        elif [ "$type" = native ]; then
+            cp "$skill/assets/backend.c" .
+        elif [ "$type" = session ]; then
+            cp "$skill/assets/session/"* .
+        elif [ "$type" = hybrid ]; then
+            cp "$skill/assets/backend.c" .
+            cp -R "$skill/assets/java" .
+        fi
+        mkdir -p assets tests
+        if [ "$type" = camera ]; then
+            cp -R "$skill/assets/camera/"* .
+        fi
+        node - "$id" "$title" "$type" "$permission" "$plugin" <<'JS'
+const fs = require("fs")
+const id = process.argv[2], title = process.argv[3], type = process.argv[4]
+const session = type === "session"
+const pageBackend = type === "camera" ? "web" : type
+const name = "dsh-go-" + id
+const entry = {dex:"local.plugin.Main", web:"index.html", native:"phonehw_call", session:"phonehw_session"}[type]
+const pkg = {name, version:"0.1.0", type:"module",
+  ...(process.argv[6] && {main:"index.mjs",
+  engines:{dsh:">=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0"},
+  exports:{".":"./index.mjs","./cordis.patch.yml":"./cordis.patch.yml","./package.json":"./package.json"},
+  dsh:{bundle:{patch:"./cordis.patch.yml"}},
+  dshGo:{v:1,title:{zh:title,en:title},icon:"wrench",contributes:{
+    "composer.tools":[{id:"launch",label:{zh:title,en:title},icon:"wrench"}]}}}),
+  phonehw:type==="camera"?{schema:3,minRuntime:5,dataVersion:1,ui:{entry:"index.html"},
+    permissions:["camera"],title,modules:[]}:
+    type==="hybrid"?{schema:3,minRuntime:4,dataVersion:1,ui:{entry:"index.html"},
+    permissions:process.argv[5]?[process.argv[5]]:[],title,
+    modules:[{id:"native",type:"native",entry:"phonehw_call",abi:1,mode:"oneshot"},
+      {id:"dex",type:"dex",entry:"local.plugin.Main",abi:1,mode:"oneshot"}]}:
+    {schema:2,minRuntime:session?3:2,dataVersion:1,ui:{entry:"index.html"},
+      backend:{type:session?"native":type,entry,abi:1},mode:session?"session":"oneshot",
+      permissions:process.argv[5]?[process.argv[5]]:[]}}
+fs.writeFileSync("package.json", JSON.stringify(pkg,null,2))
+if (pkg.dsh) fs.writeFileSync("cordis.patch.yml","- insert:\n    - id: "+name+"\n      name: "+name+"\n")
+const escapeHtml = value => value.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;")
+fs.writeFileSync("index.html",fs.readFileSync("index.html","utf8").replace("BACKEND_TYPE",pageBackend).replaceAll("PAGE_TITLE",()=>escapeHtml(title)))
+fs.writeFileSync(".gitignore", ".phonehw/\n/imports/\nbackend.so\nbackend.dex\nphonehw-preview.png\n*.tmp\nnode_modules/\n")
+fs.writeFileSync("SPEC.md", `# ${title} (${id})\n\n- 用途：\n- 约束：离线运行，仅声明必需权限\n- 验证：sh "$S" build && sh "$S" check\n- 限制：仅限前台运行与显式授权能力\n`)
+JS
+        if command -v git >/dev/null 2>&1; then
+            git init -q >/dev/null 2>&1 && limit_history || echo 'Warning: local Git history limit unavailable' >&2
+        fi
+        pwd ;;
+    build)
+        type=$(project_type)
+        case "$type" in
+            native) build_native ;;
+            dex) build_dex ;;
+            hybrid) build_native; build_dex ;;
+            web) node --check ui.js ;;
+            *) echo "Unknown phonehw backend: $type" >&2; exit 1 ;;
+        esac ;;
+    grant-page) node "$skill/scripts/grant-page.mjs" ;;
+    check|publish|install)
+        kind=$(project_kind)
+        node --check ui.js
+        if [ "$kind" != managed ]; then
+            test -s cordis.patch.yml || { echo 'Missing cordis.patch.yml' >&2; exit 1; }
+            node --check index.mjs
+            node "$checker" "$PWD" --load
+        fi
+        if [ "$kind" = inline ]; then
+            test "$1" != publish || { echo 'Use install for inline plugins' >&2; exit 1; }
+            node --input-type=module -e 'import {bundle} from "./index.mjs"; console.log("Payload bytes", Buffer.byteLength(await bundle()))'
+        elif [ "$1" = check ]; then release check
+        else
+            # In a configured DSH profile, first managed publish also provisions the shared entry.
+            # Never report a failed publication just because the separate panel is unavailable.
+            release publish
+            if [ "$kind" = managed ] && [ -f "$HOME/.dsh/profiles/web/package.json" ] &&
+               [ -f "$checker" ] && command -v dsh >/dev/null 2>&1; then
+                node "$skill/scripts/library.mjs" hub-status >/dev/null ||
+                    hub_install >&2 ||
+                    echo '应用已发布，DSH 入口未确认。请检查 hub-status 或使用桌面「我的应用」。' >&2
+            fi
+        fi
+        if [ "$1" = install ] && [ "$kind" != managed ]; then dsh plugin --profile web add "$PWD"; fi ;;
+    rollback|status|import|list|logs|inspect|diagnose|screenshot|gc|action|archive|restore|uninstall|clear-data) release "$@" ;;
+    open)
+        kind=$(project_kind)
+        if [ "$kind" = inline ]; then
+            node --input-type=module -e 'import {openPage} from "./index.mjs"; await openPage()'
+        else
+            release open >/dev/null
+        fi
+        echo 'Page opened' ;;
+    *) echo 'plugin.sh hub-install | hub-status | inventory | clean-build [--confirm id --preview digest] | clean-link --id id --confirm id | agent [--request-id id] [--at version revision] find|find-archived|help|context|run|receipt|handoff|open ... | doctor [web|native|dex|session|hybrid|camera|dev] | new slug title [web|native|dex|session|hybrid|camera] [microphone|ir.transmit] [--plugin] | limit-history | grant-page | build | check | install | open | publish | rollback version | status [--id id] | list | logs | inspect | diagnose | screenshot [path] | import dir [name] | gc [--id id] [--apply] [version ...] | archive [--id id] | restore [--id id] | uninstall [--id id] version --confirm id [--clear-data] | clear-data [--id id] --confirm id | action id [input]' >&2; exit 2 ;;
+esac

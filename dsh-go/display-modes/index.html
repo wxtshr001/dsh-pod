@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4f7f6">
+<title>屏幕模式</title>
+<link rel="stylesheet" href="style.css">
+<script src="ui.js" defer></script>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="brand-copy">
+      <p class="eyebrow">PHONEHW <span>/</span> DISPLAY</p>
+      <p class="brand-title">屏幕模式查看器</p>
+    </div>
+    <div class="local-badge"><span></span>本机读取</div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="page-title">
+      <div class="hero-copy">
+        <p class="eyebrow hero-kicker">DISPLAY MODES</p>
+        <h1 id="page-title">屏幕参数<br><span>分辨率与刷新率</span></h1>
+        <p class="hero-note">查看当前模式和可用配置。</p>
+      </div>
+      <div class="hero-orbit" aria-hidden="true">
+        <div class="orbit orbit-outer"></div>
+        <div class="orbit orbit-inner"></div>
+        <div class="orbit-screen"><span></span><i></i></div>
+        <div class="orbit-dot"></div>
+      </div>
+    </section>
+
+    <section class="screen-card" aria-label="主显示屏信息">
+      <div class="card-heading">
+        <div>
+          <p class="section-kicker">DISPLAY 01 <span>·</span> 主显示屏</p>
+          <h2 id="display-name">等待读取</h2>
+          <p class="display-meta" id="display-meta">点击下方按钮获取系统信息</p>
+        </div>
+        <span class="current-chip"><span></span>当前模式</span>
+      </div>
+
+      <div class="spec-grid">
+        <div class="spec">
+          <span class="spec-label">分辨率</span>
+          <strong id="current-resolution">—</strong>
+          <span class="spec-unit">像素</span>
+        </div>
+        <div class="spec spec-rate">
+          <span class="spec-label">刷新率</span>
+          <strong id="current-refresh">—</strong>
+          <span class="spec-unit">Hz</span>
+        </div>
+      </div>
+
+      <div class="mode-id-row"><span>当前模式 ID</span><strong id="current-mode-id">—</strong></div>
+
+      <div class="supported-section" id="supported-section" hidden>
+        <div class="list-heading">
+          <div>
+            <h3>系统报告的可用模式</h3>
+            <p>设备当前提供的显示配置</p>
+          </div>
+          <span class="list-count" id="mode-count">0</span>
+        </div>
+        <ul class="mode-list" id="mode-list"></ul>
+      </div>
+      <p class="version-line" id="version-line" aria-live="polite">等待设备响应</p>
+    </section>
+
+    <div class="bottom-area">
+      <p class="status" id="status" role="status" aria-live="polite">准备就绪</p>
+      <button class="read-button" id="read-button" type="button">
+        <span class="button-icon" aria-hidden="true">↗</span>
+        <span id="button-label">读取屏幕模式</span>
+      </button>
+      <p class="footnote"><span>i</span> 系统报告的模式信息，不代表面板实时帧率。</p>
+    </div>
+  </main>
+</div>
+</body>
+</html>

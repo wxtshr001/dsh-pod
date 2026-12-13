@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#071522">
+  <title>实时频谱 · PhoneHW</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="ui.js" defer></script>
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <div>
+          <p class="eyebrow">PHONEHW <span>／</span> AUDIO</p>
+          <h1>实时频谱</h1>
+        </div>
+      </div>
+      <button class="back-button" id="backButton" type="button" aria-label="返回">
+        <span aria-hidden="true">‹</span> 返回
+      </button>
+    </header>
+
+    <section class="readout-panel" aria-label="主频读数">
+      <div class="readout-copy">
+        <p class="section-kicker"><span class="live-dot" aria-hidden="true"></span> 主频监测</p>
+        <div class="frequency-line">
+          <output id="peakFrequency" class="frequency-value" aria-live="polite">—</output>
+          <span class="frequency-unit">Hz</span>
+        </div>
+      </div>
+      <div class="level-readout">
+        <span class="level-label">电平</span>
+        <strong id="dbfsValue">—</strong>
+        <span class="level-unit">dBFS</span>
+      </div>
+      <div class="readout-rule" aria-hidden="true"></div>
+      <p class="readout-caption">实时峰值频率 <span>·</span> 采样范围 0–8 kHz</p>
+    </section>
+
+    <section class="chart-panel" aria-labelledby="chartTitle">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">SPECTRUM ANALYSIS</p>
+          <h2 id="chartTitle">频率分布</h2>
+        </div>
+        <div class="chart-legend"><span class="legend-swatch" aria-hidden="true"></span> 幅度</div>
+      </div>
+      <canvas id="spectrumChart" class="spectrum-chart" role="img" aria-label="0 到 8 千赫兹频谱图，等待音频输入"></canvas>
+      <div class="chart-footnote"><span>线性幅度</span><span>0 — 8 kHz</span></div>
+    </section>
+
+    <section class="control-panel" aria-label="音频控制">
+      <div class="control-topline">
+        <label class="control-label" for="sourceSelect">输入来源</label>
+        <span class="source-tag">LOCAL</span>
+      </div>
+      <select id="sourceSelect" class="source-select">
+        <option value="tone">1 kHz 测试音</option>
+        <option value="mic">麦克风</option>
+      </select>
+      <p class="privacy-note"><span aria-hidden="true">ⓘ</span> 测试音不会外放。选择麦克风并开始后才收音，音频不保存。</p>
+
+      <div class="gain-row">
+        <div class="gain-label-line">
+          <label class="control-label" for="gainControl">频谱显示增益</label>
+          <output id="gainValue" for="gainControl"><span>0</span><small>dB</small></output>
+        </div>
+        <input id="gainControl" class="gain-slider" type="range" min="0" max="36" step="1" value="0" aria-label="频谱显示增益，0 到 36 分贝">
+        <div class="range-labels" aria-hidden="true"><span>0 dB</span><span>36 dB</span></div>
+      </div>
+
+      <div class="action-row">
+        <button id="startButton" class="action-button action-primary" type="button">
+          <span class="play-icon" aria-hidden="true"></span> 开始
+        </button>
+        <button id="pauseButton" class="action-button action-secondary" type="button" hidden>
+          <span class="pause-icon" aria-hidden="true"></span> 暂停
+        </button>
+        <button id="resumeButton" class="action-button action-primary" type="button" hidden>
+          <span class="play-icon" aria-hidden="true"></span> 继续
+        </button>
+        <button id="stopButton" class="action-button action-stop" type="button" hidden>
+          <span class="stop-icon" aria-hidden="true"></span> 停止
+        </button>
+      </div>
+      <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <footer class="session-footer" aria-label="会话状态">
+      <div class="session-state"><span class="state-indicator" id="stateIndicator" aria-hidden="true"></span><span id="sessionLabel">待机</span></div>
+      <div class="runtime-metrics">
+        <span>PID <b id="pidValue">—</b></span>
+        <span>帧 <b id="framesValue">—</b></span>
+        <span>丢帧 <b id="droppedValue">—</b></span>
+        <span><b id="latencyValue">—</b> ms</span>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

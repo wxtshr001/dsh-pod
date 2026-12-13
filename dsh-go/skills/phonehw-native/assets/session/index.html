@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f3f6f7">
+  <title>PAGE_TITLE</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="ui.js" defer></script>
+</head>
+<body>
+  <header>
+    <button id="back" class="quiet" type="button" aria-label="退出">‹</button>
+    <h1>PAGE_TITLE</h1>
+  </header>
+  <main>
+    <section class="summary" aria-labelledby="state-heading">
+      <div class="eyebrow" id="state-heading">会话状态</div>
+      <div id="state" class="state" aria-live="polite">已停止</div>
+      <output id="session-output" aria-live="polite">累计计数：等待开始</output>
+    </section>
+
+    <section class="controls" aria-label="会话控制">
+      <button id="start" class="primary" type="button">开始</button>
+      <div class="step-control">
+        <label for="step">每次计数步长</label>
+        <div class="step-row">
+          <input id="step" type="number" inputmode="numeric" step="1" value="1" aria-label="每次计数步长">
+          <button id="apply-step" type="button" disabled>更新步长</button>
+        </div>
+      </div>
+      <div class="button-row">
+        <button id="pause" type="button" disabled>暂停</button>
+        <button id="resume" type="button" disabled>继续</button>
+        <button id="stop" class="stop" type="button" disabled>停止</button>
+      </div>
+    </section>
+
+    <section class="metrics" aria-label="会话运行信息">
+      <div><span>进程</span><strong id="pid">—</strong></div>
+      <div><span>帧数</span><strong id="frames">—</strong></div>
+      <div><span>丢弃</span><strong id="dropped">—</strong></div>
+      <div><span>延迟</span><strong id="latency">—</strong></div>
+    </section>
+    <p id="note" role="status">状态会按会话 ID 更新。</p>
+  </main>
+</body>
+</html>

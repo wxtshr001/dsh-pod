@@ -1,0 +1,4 @@
+interface:
+  display_name: "手机应用助手"
+  short_description: "查找和使用本机工具，按需创建、修改并发布到手机工具面板"
+  default_prompt: "帮我查找能查看手机信息的工具，没有就做一个并发布到手机工具面板。"

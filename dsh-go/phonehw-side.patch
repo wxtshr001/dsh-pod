@@ -1,0 +1,104 @@
+diff --git a/app/android/app/build.gradle.kts b/app/android/app/build.gradle.kts
+index c16982882..74153c826 100644
+--- a/app/android/app/build.gradle.kts
++++ b/app/android/app/build.gradle.kts
+@@ -137,10 +137,13 @@ android {
+     productFlavors {
+         create("arm64") {
+             dimension = "abi"
++            buildConfigField("boolean", "PHONEHW", sideBuild.toString())
++            if (sideBuild) minSdk = 31
+             ndk { abiFilters += "arm64-v8a" }
+         }
+         create("x64") {
+             dimension = "abi"
++            buildConfigField("boolean", "PHONEHW", "false")
+             ndk { abiFilters += "x86_64" }
+         }
+     }
+@@ -150,6 +153,8 @@ android {
+             jniLibs.srcDir(File(tawcrootOut, "jniLibs"))
+         }
+         getByName("arm64") {
++            if (sideBuild) assets.srcDir("phonehw/assets")
++            if (sideBuild) manifest.srcFile("phonehw/AndroidManifest.xml")
+             assets.srcDir(File(runtimeOut, "arm64-v8a/assets"))
+             jniLibs.srcDir(File(runtimeOut, "arm64-v8a/jniLibs"))
+         }
+@@ -240,6 +245,8 @@ configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configu
+ }
+ 
+ dependencies {
++    if (sideBuild) add("arm64Implementation", files("phonehw/phonehw-release.aar"))
++
+     // MIT. 1.27.0 exactly: sherpa-onnx 1.13.4 (pubspec.yaml) links ORT 1.27.0's symbols.
+     // 1.23.2 crashed on Snapdragon 8 Elite with Android 16 (SME, onnxruntime#27884).
+     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.27.0")
+diff --git a/app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/RuntimeController.kt b/app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/RuntimeController.kt
+index 9a8132698..5a460e55c 100644
+--- a/app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/RuntimeController.kt
++++ b/app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/RuntimeController.kt
+@@ -1,6 +1,7 @@
+ package io.github.ccch1mneyyy.dsh_app.runtime
+ 
+ import io.github.ccch1mneyyy.dsh_app.i18n.AppStrings
++import io.github.ccch1mneyyy.dsh_app.BuildConfig
+ import io.github.ccch1mneyyy.dsh_app.R
+ import android.content.Context
+ import io.github.ccch1mneyyy.dsh_app.files.saf.RootMaintenanceActiveException
+@@ -21,6 +22,8 @@ import io.github.ccch1mneyyy.dsh_app.phone.skills.PhoneSkillValidation
+ import io.github.ccch1mneyyy.dsh_app.phone.skills.PhoneSkillProblem
+ import io.github.ccch1mneyyy.dsh_app.phone.skills.PhoneSkillRoute
+ import java.io.File
++import java.nio.file.Files
++import java.nio.file.StandardCopyOption
+ import java.util.concurrent.CompletableFuture
+ import java.util.concurrent.Executors
+ 
+@@ -702,6 +705,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
+                     log("[dsh-app] completed engine cleanup failed: ${e.message}", "system")
+                 }
+                 noteDns(GuestSetup.writeResolvConf(app, installer.rootfs), DnsConfigSource.START)
++                if (!safe && BuildConfig.PHONEHW) publishPhoneHwSdk()
+                 val storage = pendingPhoneStorage && PhoneStorage.isGranted(app) && PhoneStorage.binds().isNotEmpty()
+                 PhoneStorage.syncShortcut(installer.rootfs, storage)
+                 // Phone control: bridge up and guest files written before DSH starts; off in safe mode.
+@@ -873,6 +877,25 @@ class RuntimeController private constructor(private val app: Context) : DshProce
+         }
+     }
+ 
++    // Publish the installer only. PageHost provisions the separate, page-only session.
++    private fun publishPhoneHwSdk() {
++        val name = "phonehw-ubuntu-0.3.tar.gz"
++        val root = installer.rootfs.toPath()
++        try {
++            val tmp = Files.createTempFile(root, ".phonehw-", ".tmp")
++            try {
++                app.assets.open("phonehw-ubuntu-0.3.tgz").use { input ->
++                    Files.newOutputStream(tmp).use { output -> input.copyTo(output) }
++                }
++                Files.move(tmp, root.resolve(name), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
++            } finally {
++                Files.deleteIfExists(tmp)
++            }
++        } catch (e: Exception) {
++            log("[dsh-app] phonehw SDK unavailable: ${e.javaClass.simpleName}", "system")
++        }
++    }
++
+     private fun noteDns(report: DnsConfigReport, source: DnsConfigSource) {
+         dnsLog.line(report, source, System.currentTimeMillis(), SystemClock.elapsedRealtime())?.let { log(it, "system") }
+     }
+diff --git a/docs/architecture.md b/docs/architecture.md
+index d4857801a..760916fb0 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -104,6 +104,8 @@ flowchart TB
+ 
+ ### 2.1 启动链、三模式外壳与平台通道分组
+ 
++Android arm64 的 `--side` 实验构建将 PhoneHW AAR 链入同一 UID，最低 API 31。正常启动时 `RuntimeController` 将安装包写入 Ubuntu 的 `/phonehw-ubuntu-0.3.tar.gz`。用户在单独的桥接 Activity 授权和启动前台服务，同 UID 客户端用会话令牌建立本地连接，再通过共享内存交换命令和数据。
++
+ ```text
+ app/lib/main.dart (帧探针 -> 并行加载语言/LaunchController/LocalPaths -> Feel.load -> 注册许可与 tavernPageLink -> 唯一 ProviderScope)
+   -> app/lib/app.dart (唯一 MaterialApp; _themesFor 缓存 7 键; 首帧后预热 DistortionWave/MetalShader)

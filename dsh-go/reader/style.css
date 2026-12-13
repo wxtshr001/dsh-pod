@@ -1,0 +1,248 @@
+:root {
+  color-scheme: light;
+  --paper: #f3ecdf;
+  --paper-deep: #e9decb;
+  --sheet: #fffaf0;
+  --sheet-edge: #e9decd;
+  --ink: #203247;
+  --ink-soft: #596574;
+  --muted: #8d8b80;
+  --rule: #ded3c1;
+  --vermilion: #b4493a;
+  --vermilion-dark: #91392f;
+  --shadow: 0 18px 48px rgba(72, 55, 37, .085), 0 2px 7px rgba(72, 55, 37, .045);
+}
+
+* { box-sizing: border-box; }
+
+html { min-width: 320px; min-height: 100%; background: var(--paper); }
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 6% 5%, rgba(255, 255, 255, .63), transparent 24rem),
+    radial-gradient(ellipse at 100% 44%, rgba(216, 197, 164, .18), transparent 29rem),
+    repeating-linear-gradient(0deg, rgba(124, 104, 77, .018) 0, rgba(124, 104, 77, .018) 1px, transparent 1px, transparent 5px),
+    var(--paper);
+  font-family: system-ui, -apple-system, "Noto Sans SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button { font: inherit; }
+button:focus-visible { outline: 3px solid rgba(180, 73, 58, .45); outline-offset: 3px; }
+[hidden] { display: none !important; }
+
+.app-shell {
+  width: min(100%, 560px);
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: max(17px, env(safe-area-inset-top)) 20px max(15px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  min-height: 38px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.back-button {
+  justify-self: start;
+  min-height: 34px;
+  padding: 0 7px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  color: #6e6a61;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 560;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.back-button:disabled { opacity: .48; cursor: wait; }
+.back-arrow { font-size: 20px; line-height: 1; }
+
+.reader-brand { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.brand-mark { width: 20px; height: 20px; position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; border: 1px solid #c9b89e; border-radius: 6px 6px 6px 2px; transform: rotate(-4deg); }
+.brand-mark i { width: 2px; border-radius: 2px; background: var(--vermilion); }
+.brand-mark i:nth-child(1) { height: 6px; opacity: .55; }
+.brand-mark i:nth-child(2) { height: 10px; }
+.brand-mark i:nth-child(3) { height: 7px; opacity: .72; }
+.brand-name { display: flex; flex-direction: column; color: #344255; font-family: Georgia, "Noto Serif SC", serif; font-size: 13px; font-weight: 700; letter-spacing: .04em; line-height: 1.1; }
+.brand-name small { margin-top: 2px; color: #a39b8c; font-family: system-ui, sans-serif; font-size: 6px; font-weight: 750; letter-spacing: .13em; }
+
+.version-chip {
+  justify-self: end;
+  padding: 6px 8px;
+  border: 1px solid rgba(206, 193, 171, .72);
+  border-radius: 99px;
+  color: #8a7d6e;
+  background: rgba(255, 250, 240, .56);
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: .035em;
+  white-space: nowrap;
+}
+
+.reader-main { flex: 1; padding-top: 22px; }
+
+.book-heading {
+  position: relative;
+  padding: 0 2px 17px;
+  border-bottom: 1px solid var(--rule);
+}
+.book-kicker { display: flex; align-items: center; gap: 7px; color: #9a9184; font-size: 10px; letter-spacing: .08em; }
+.kicker-rule { width: 18px; height: 1px; display: inline-block; background: var(--vermilion); }
+.book-heading h1 {
+  margin: 7px 0 16px;
+  color: var(--ink);
+  font-family: Georgia, "Noto Serif SC", "Songti SC", serif;
+  font-size: clamp(27px, 7.2vw, 34px);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: .025em;
+  overflow-wrap: anywhere;
+}
+.reading-progress { max-width: 360px; }
+.progress-caption { margin-bottom: 7px; display: flex; align-items: center; justify-content: space-between; color: #938c80; font-size: 10px; }
+.progress-caption strong { color: var(--vermilion); font-family: Georgia, serif; font-size: 11px; font-weight: 700; letter-spacing: .09em; }
+.progress-track { height: 4px; overflow: hidden; border-radius: 9px; background: #e3d8c6; }
+.progress-track span { width: 0; height: 100%; display: block; border-radius: inherit; background: linear-gradient(90deg, #c45c49, var(--vermilion)); transition: width .24s ease; }
+
+.chapter-heading {
+  position: relative;
+  min-height: 69px;
+  padding: 18px 34px 8px 2px;
+}
+.chapter-kicker { margin: 0 0 3px; color: var(--vermilion); font-size: 9px; font-weight: 720; letter-spacing: .15em; }
+.chapter-heading h2 { margin: 0; color: #344358; font-family: Georgia, "Noto Serif SC", "Songti SC", serif; font-size: 18px; font-weight: 650; line-height: 1.45; letter-spacing: .02em; overflow-wrap: anywhere; }
+.chapter-ornament { position: absolute; right: 6px; top: 21px; color: #c3a98a; font-size: 21px; }
+
+.chapter-content {
+  min-height: 120px;
+  padding: 0 2px 3px;
+  color: #344458;
+  font-size: 14px;
+  line-height: 1.95;
+  letter-spacing: .015em;
+  overflow-wrap: anywhere;
+}
+.chapter-content p { margin: 0 0 12px; text-indent: 2em; }
+.chapter-content .route-target {
+  scroll-margin-top: 22px;
+  background: #f9e5ad;
+  border-radius: 4px;
+  box-shadow: 0 0 0 4px #f9e5ad;
+}
+.chapter-content figure { margin: 15px 0 19px; }
+.chapter-content img { width: 100%; height: auto; display: block; border: 1px solid rgba(161, 137, 105, .28); border-radius: 5px; background: #e7dcc9; box-shadow: 0 8px 22px rgba(63, 53, 39, .12); }
+.chapter-content figcaption { margin-top: 7px; color: #998c79; font-size: 9px; line-height: 1.5; text-align: center; letter-spacing: .04em; }
+
+.chapter-controls { display: grid; grid-template-columns: 1fr 1.34fr 1fr; gap: 8px; margin: 7px 0 21px; }
+.nav-button, .bookmark-button {
+  min-width: 0;
+  min-height: 43px;
+  padding: 0 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid #ded2bf;
+  border-radius: 11px;
+  color: #667080;
+  background: rgba(255, 250, 240, .76);
+  font-size: 11px;
+  font-weight: 620;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.nav-button:active, .bookmark-button:active { transform: translateY(1px); }
+.nav-button:disabled, .bookmark-button:disabled { opacity: .48; cursor: not-allowed; }
+.nav-arrow { color: #a69a88; font-size: 15px; line-height: 1; }
+.bookmark-button { border-color: rgba(180, 73, 58, .3); color: var(--vermilion); background: #f8eee4; }
+.bookmark-button.is-saved { border-color: rgba(180, 73, 58, .48); color: #fffaf0; background: var(--vermilion); }
+.bookmark-icon { width: 17px; height: 17px; display: grid; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-size: 13px; line-height: 1; }
+.bookmark-button.is-saved .bookmark-icon { font-size: 10px; }
+
+.bookmark-section {
+  padding: 15px 15px 12px;
+  border: 1px solid rgba(221, 209, 190, .9);
+  border-radius: 15px;
+  background: rgba(255, 250, 240, .65);
+}
+.bookmark-heading-row { display: flex; align-items: center; justify-content: space-between; }
+.section-kicker { margin: 0 0 3px; color: #a0998b; font-size: 8px; font-weight: 760; letter-spacing: .12em; }
+.section-kicker span { padding: 0 2px; color: #c2aa8d; }
+.bookmark-heading-row h3 { margin: 0; color: #344358; font-family: Georgia, "Noto Serif SC", "Songti SC", serif; font-size: 15px; font-weight: 650; }
+.bookmark-count { min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center; border-radius: 99px; color: var(--vermilion); background: #f4e6d9; font-size: 10px; font-weight: 720; }
+.empty-bookmarks { margin: 10px 0 2px; color: #9b9589; font-size: 10px; line-height: 1.6; }
+.bookmark-list { max-height: 134px; margin: 8px 0 0; padding: 0; overflow: auto; list-style: none; scrollbar-width: thin; }
+.bookmark-list:empty { display: none; }
+.bookmark-item + .bookmark-item { border-top: 1px solid rgba(222, 211, 193, .72); }
+.bookmark-link { width: 100%; min-height: 37px; padding: 7px 1px; display: flex; align-items: center; gap: 9px; border: 0; color: #4f5b6b; background: transparent; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.bookmark-link:disabled { opacity: .55; cursor: wait; }
+.bookmark-link:active { color: var(--vermilion-dark); }
+.bookmark-link .bookmark-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--vermilion); }
+.bookmark-link .bookmark-chapter { flex: 0 0 auto; color: var(--vermilion); font-size: 9px; font-weight: 720; }
+.bookmark-link .bookmark-title { min-width: 0; flex: 1; overflow: hidden; color: #5b6572; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.bookmark-link .bookmark-open { color: #b3a893; font-size: 13px; }
+
+.status-line { min-height: 14px; margin: 10px 0 0; color: #969183; font-size: 9px; text-align: center; }
+.error-line { margin: 8px 0 0; padding: 10px 12px; border: 1px solid #e2b9ad; border-radius: 10px; color: #9a4037; background: #faeee8; font-size: 11px; line-height: 1.55; }
+.page-footer { padding: 14px 0 1px; display: flex; align-items: center; justify-content: center; gap: 8px; color: #a49a89; font-size: 9px; letter-spacing: .03em; }
+.footer-mark { color: var(--vermilion); font-size: 8px; }
+
+/* v1 keeps the compact, plain reading surface and all bookmark controls. */
+body.v1 .chapter-content { padding-right: 7px; padding-left: 7px; color: #3d4b5b; line-height: 1.82; }
+body.v1 .chapter-content img { border-radius: 3px; box-shadow: none; }
+body.v1 .chapter-heading { border-left: 2px solid #dfc9ae; padding-left: 11px; }
+body.v1 .bookmark-section { border-radius: 11px; background: rgba(255, 250, 240, .54); }
+
+/* v2 opens the page into a more spacious, book-like column. */
+body.v2 {
+  background:
+    radial-gradient(ellipse at 50% -8%, rgba(255, 255, 255, .92), transparent 27rem),
+    radial-gradient(ellipse at 100% 46%, rgba(213, 191, 156, .2), transparent 27rem),
+    repeating-linear-gradient(0deg, rgba(124, 104, 77, .018) 0, rgba(124, 104, 77, .018) 1px, transparent 1px, transparent 5px),
+    var(--paper);
+}
+body.v2 .reader-main { padding-top: 15px; }
+body.v2 .book-kicker { display: none; }
+body.v2 .book-heading { padding: 0 8px 10px; }
+body.v2 .book-heading h1 { margin-top: 0; font-size: clamp(27px, 7vw, 34px); letter-spacing: .055em; }
+body.v2 .chapter-heading { min-height: 62px; padding-top: 10px; }
+body.v2 .chapter-heading h2 { font-size: 20px; }
+body.v2 .chapter-content { padding: 0 8px 4px; color: #26384b; font-family: Georgia, "Noto Serif SC", "Songti SC", serif; font-size: 16px; line-height: 1.88; letter-spacing: .025em; }
+body.v2 .chapter-content p { margin-bottom: 15px; text-indent: 2em; }
+body.v2 .chapter-content figure { margin: 18px 0 21px; }
+body.v2 .chapter-content img { border-radius: 8px; box-shadow: 0 12px 28px rgba(63, 53, 39, .15); }
+body.v2 .chapter-controls { gap: 10px; margin-top: 10px; }
+body.v2 .nav-button, body.v2 .bookmark-button { min-height: 47px; border-radius: 13px; font-size: 12px; }
+body.v2 .bookmark-section { padding: 17px 17px 13px; border-radius: 17px; background: rgba(255, 250, 240, .83); box-shadow: 0 7px 21px rgba(72, 55, 37, .035); }
+body.v2 .bookmark-list { max-height: 155px; }
+
+@media (max-width: 350px) {
+  .app-shell { padding-right: 15px; padding-left: 15px; }
+  .topbar { gap: 5px; }
+  .reader-brand { gap: 5px; }
+  .version-chip { padding-right: 6px; padding-left: 6px; }
+  .chapter-controls { gap: 5px; }
+  .nav-button, .bookmark-button { padding-right: 4px; padding-left: 4px; font-size: 10px; }
+}
+
+@media (min-width: 520px) {
+  .app-shell { padding-right: 28px; padding-left: 28px; }
+  .reader-main { padding-top: 30px; }
+  .chapter-content { font-size: 15px; }
+  body.v2 .chapter-content { font-size: 17px; }
+}

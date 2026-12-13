@@ -1,0 +1,54 @@
+{
+  "name": "dsh-go-phonehw-hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "index.mjs",
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0"
+  },
+  "exports": {
+    ".": "./index.mjs",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshGo": {
+    "v": 1,
+    "title": "我的应用",
+    "icon": "wrench",
+    "contributes": {
+      "composer.tools": [
+        {
+          "id": "tools",
+          "label": "我的应用",
+          "icon": "wrench",
+          "panel": "library"
+        }
+      ],
+      "composer.strip": [
+        {
+          "id": "status",
+          "icon": "wrench",
+          "panel": "library"
+        }
+      ],
+      "panels": [
+        {
+          "id": "library",
+          "title": "我的应用",
+          "icon": "wrench",
+          "placement": [
+            "chat.panel",
+            "features",
+            "session.tab"
+          ]
+        }
+      ]
+    }
+  }
+}

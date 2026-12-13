@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "summary": "阅读已导入的本地电子书，查询阅读进度、书签和已建立索引的正文。",
+  "uiWhen": "继续阅读时打开阅读器；搜索时先给出匹配段落，由用户选择是否跳到原文。",
+  "routes": {
+    "reader.paragraph": "定位并高亮指定章节的正文段落，章节和内容块使用从零开始的原始索引。"
+  },
+  "lookup": {
+    "id": "search",
+    "description": "在当前书籍的正文索引中搜索关键词，返回匹配片段和原文位置。"
+  },
+  "context": {
+    "key": "reading",
+    "libraryFile": "book.json",
+    "fields": ["chapter", "bookmarks"]
+  }
+}

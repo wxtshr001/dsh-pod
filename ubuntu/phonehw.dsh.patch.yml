@@ -1,0 +1,13 @@
+- insert:
+    - id: local-phonehw
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: phonehw
+        transport: stdio
+        command: python3
+        args:
+          - '-m'
+          - phonehw
+          - mcp
+        toolCallTimeoutMs: 50000
+        failOnStartupError: false

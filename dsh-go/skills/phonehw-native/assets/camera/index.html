@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080d13">
+  <title>PAGE_TITLE · PhoneHW</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="ui.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true"><i></i><b></b></span>
+        <div class="brand-copy">
+          <p class="eyebrow">PHONEHW <span>／</span> CAMERA LAB</p>
+          <h1>PAGE_TITLE</h1>
+        </div>
+      </div>
+      <button id="backButton" class="back-button" type="button" aria-label="返回">
+        <span aria-hidden="true">‹</span> 返回
+      </button>
+    </header>
+
+    <main class="stage">
+      <section id="viewfinder" class="viewfinder" aria-label="相机实时预览">
+        <div class="viewfinder-frame" aria-hidden="true">
+          <i class="corner corner-tl"></i><i class="corner corner-tr"></i>
+          <i class="corner corner-bl"></i><i class="corner corner-br"></i>
+          <span class="focus-ring"></span>
+        </div>
+
+        <div class="viewfinder-topline" aria-live="polite">
+          <span class="status-pill"><i id="statusDot" aria-hidden="true"></i><b id="statusLabel">待机</b></span>
+          <span class="viewfinder-hint">LIVE VIEW</span>
+        </div>
+
+        <div id="idleMessage" class="idle-message">
+          <span class="lens-mark" aria-hidden="true"><i></i></span>
+          <strong>画面尚未开启</strong>
+          <span>点按下方按钮，开始实时预览</span>
+        </div>
+
+        <div class="viewfinder-bottomline" aria-live="polite">
+          <span id="resolutionValue">— × —</span>
+          <span id="fpsValue">— FPS</span>
+          <span id="latencyValue">— ms</span>
+        </div>
+      </section>
+
+      <section class="control-card" aria-label="滤镜与预览控制">
+        <div class="control-heading">
+          <div>
+            <p class="section-kicker">FILTER STUDIO</p>
+            <h2>选择风格</h2>
+          </div>
+          <span class="local-tag"><i aria-hidden="true"></i> 本地实时处理</span>
+        </div>
+
+        <div class="filter-grid" role="group" aria-label="滤镜风格">
+          <button class="filter-option is-selected" type="button" data-mode="0" aria-pressed="true">
+            <span class="filter-swatch swatch-original" aria-hidden="true"><i></i></span>
+            <span class="filter-name">原片</span>
+          </button>
+          <button class="filter-option" type="button" data-mode="1" aria-pressed="false">
+            <span class="filter-swatch swatch-film" aria-hidden="true"><i></i></span>
+            <span class="filter-name">暖调胶片</span>
+          </button>
+          <button class="filter-option" type="button" data-mode="2" aria-pressed="false">
+            <span class="filter-swatch swatch-cinema" aria-hidden="true"><i></i></span>
+            <span class="filter-name">青橙电影</span>
+          </button>
+          <button class="filter-option" type="button" data-mode="3" aria-pressed="false">
+            <span class="filter-swatch swatch-mono" aria-hidden="true"><i></i></span>
+            <span class="filter-name">银盐黑白</span>
+          </button>
+        </div>
+
+        <div class="intensity-control">
+          <div class="intensity-heading">
+            <label for="intensitySlider">滤镜强度</label>
+            <output id="intensityValue" for="intensitySlider">80%</output>
+          </div>
+          <input id="intensitySlider" type="range" min="0" max="100" step="1" value="80" aria-label="滤镜强度">
+          <div class="range-captions" aria-hidden="true"><span>柔和</span><span>浓郁</span></div>
+        </div>
+
+        <div class="action-row">
+          <button id="startButton" class="action-button action-primary" type="button">
+            <span class="play-icon" aria-hidden="true"></span>
+            <span id="startLabel">开启预览</span>
+          </button>
+          <button id="stopButton" class="action-button action-stop" type="button" hidden>
+            <span class="stop-icon" aria-hidden="true"></span> 停止预览
+          </button>
+        </div>
+        <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+        <p id="frameStats" class="frame-stats" aria-live="polite" hidden></p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PAGE_TITLE</title>
+<link rel="stylesheet" href="style.css">
+<script src="ui.js" defer></script>
+</head>
+<body data-backend="BACKEND_TYPE">
+<header><button id="back" type="button">‹ 返回</button><strong>PAGE_TITLE</strong></header>
+<main>
+<label for="input" id="prompt">输入一段文字并提交处理</label>
+<input id="input" value="12" autocomplete="off">
+<button id="run" type="button">提交</button>
+<output id="result" aria-live="polite">等待提交</output>
+<small id="process"></small>
+</main>
+</body>
+</html>

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f2f8fb">
+    <title>空调遥控器</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="assets/adapter.js" defer></script>
+    <script src="ui.js" defer></script>
+  </head>
+  <body>
+    <main class="remote" id="remote">
+      <header class="topbar">
+        <button class="back-button icon-button" type="button" data-action="close" aria-label="返回">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7M8 12h12" /></svg>
+        </button>
+        <div class="brand">
+          <span class="brand-kicker">CLIMATE CONTROL</span>
+          <h1>空调遥控器</h1>
+        </div>
+        <button class="power-button" id="power-button" type="button" data-action="power" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M6.5 6.5a8 8 0 1 0 11 0" /></svg>
+          <span id="power-label">开机</span>
+        </button>
+      </header>
+
+      <section class="device-row" aria-label="当前设备">
+        <div class="device-copy">
+          <span class="room-name">华凌 KFR-50GW/N8HL1</span>
+          <span class="device-name"><span class="device-mark" aria-hidden="true"></span>COOLIX 24 位红外</span>
+        </div>
+        <button class="protocol-tag" type="button" data-action="grant">AI 调温授权</button>
+      </section>
+
+      <section class="temperature-panel" aria-label="温度控制">
+        <div class="temperature-orbit" aria-hidden="true"></div>
+        <div class="temperature-heading">
+          <span class="temperature-label">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M4.93 6l14.14 12M4.93 18 19.07 6M2 12h20M7 3.34l10 17.32M17 3.34 7 20.66" /></svg>
+            目标温度
+          </span>
+          <span class="temperature-range">17° — 30°C</span>
+        </div>
+
+        <div class="temperature-reading" aria-live="polite" aria-atomic="true">
+          <span class="temperature-value" id="temperature-value">26</span>
+          <span class="temperature-degree">°</span>
+        </div>
+        <p class="temperature-caption" id="temperature-caption">舒适制冷 · 清爽宜人</p>
+
+        <div class="temperature-controls">
+          <span class="temperature-unit">摄氏度 <span class="unit-dot"></span> <span id="target-label">设定 26°C</span></span>
+          <div class="stepper">
+            <button class="step-button" type="button" data-action="temp-down" aria-label="降低一度">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+            </button>
+            <button class="step-button step-button-primary" type="button" data-action="temp-up" aria-label="升高一度">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="mode-panel" aria-labelledby="mode-title">
+        <div class="section-heading">
+          <h2 id="mode-title">运行模式</h2>
+          <span class="section-note" id="mode-note">冷风运行</span>
+        </div>
+        <div class="mode-options" role="group" aria-label="选择运行模式">
+          <button class="mode-option" type="button" data-action="mode" data-mode="auto" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3m0 12v3m9-9h-3M6 12H3m15.36-6.36-2.12 2.12M7.76 16.24l-2.12 2.12m12.72 0-2.12-2.12M7.76 7.76 5.64 5.64"/><circle cx="12" cy="12" r="4"/></svg>
+            <span>自动</span>
+          </button>
+          <button class="mode-option is-selected" type="button" data-action="mode" data-mode="cool" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M4 6l16 12M4 18 20 6M3 12h18M7 3.34l10 17.32M17 3.34 7 20.66"/></svg>
+            <span>制冷</span>
+          </button>
+          <button class="mode-option" type="button" data-action="mode" data-mode="dry" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 6.2 11a7.3 7.3 0 1 0 11.6 0L12 3.5Z"/><path d="M9 15.5a3.1 3.1 0 0 0 3.1 3.1"/></svg>
+            <span>除湿</span>
+          </button>
+          <button class="mode-option" type="button" data-action="mode" data-mode="fan" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M12 10c-1.4-2.6-.8-6.5 1.1-7.1 2.1-.7 4.3 1.7 3.1 3.6C15.1 8.6 12 9.8 12 10Zm1.8 2.4c2.9-.8 6.6.4 6.7 2.4.1 2.2-2.6 3.8-4.2 2.2-1.7-1.8-2-5.1-2.5-4.6ZM10.2 13.4c.1 3-1.9 6.3-3.9 5.9-2.1-.4-3.1-3.4-1.2-4.6 2.1-1.3 5.4-.8 5.1-1.3Z"/></svg>
+            <span>送风</span>
+          </button>
+          <button class="mode-option" type="button" data-action="mode" data-mode="heat" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a6 6 0 0 0 4-10.47C14.5 9.2 13.5 7.1 14 4c-3.6 1.5-6 4.3-6 7.2A6 6 0 0 0 12 21Z"/><path d="M12 21a3 3 0 0 0 2-5.25c-.7-.6-1.2-1.5-1-2.75-1.8.75-3 2.15-3 3.6A3 3 0 0 0 12 21Z"/></svg>
+            <span>制热</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="adjust-panel" aria-label="风速与扫风">
+        <div class="fan-control">
+          <div class="fan-heading">
+            <span class="fan-title">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12V3m0 9 7-4m-7 4 7 4m-7-4v9m0-9-7 4m7-4L5 8"/><circle cx="12" cy="12" r="2.2"/></svg>
+              风速
+            </span>
+            <span class="fan-current" id="fan-current">自动</span>
+          </div>
+          <div class="fan-levels" role="group" aria-label="选择风速">
+            <button class="fan-level is-selected" type="button" data-action="fan" data-fan="0" aria-pressed="true">自动</button>
+            <button class="fan-level" type="button" data-action="fan" data-fan="1" aria-pressed="false">低</button>
+            <button class="fan-level" type="button" data-action="fan" data-fan="2" aria-pressed="false">中</button>
+            <button class="fan-level" type="button" data-action="fan" data-fan="3" aria-pressed="false">高</button>
+          </div>
+        </div>
+        <span class="control-divider" aria-hidden="true"></span>
+        <button class="swing-control" id="swing-control" type="button" data-action="swing" aria-label="切换扫风">
+          <span class="swing-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h16M6 13.5c3.3 2.7 8.7 2.7 12 0M8.5 17c2 1.3 5 1.3 7 0M12 4v3"/><path d="m9.5 5.5 2.5 2.5 2.5-2.5"/></svg>
+          </span>
+          <span class="swing-copy"><span class="swing-title">扫风</span><span class="swing-state">点按切换</span></span>
+        </button>
+      </section>
+
+      <footer class="status-bar" id="status-bar" data-status="idle" aria-live="polite" aria-atomic="true">
+        <span class="status-indicator" aria-hidden="true">
+          <svg class="status-check" viewBox="0 0 20 20"><path d="m4 10 4 4 8-8"/></svg>
+          <span class="status-spinner"></span>
+        </span>
+        <span class="status-message" id="status-message">轻触控件发送指令</span>
+        <span class="status-protocol">华凌</span>
+      </footer>
+    </main>
+  </body>
+</html>

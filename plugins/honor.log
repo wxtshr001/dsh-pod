@@ -1,0 +1,18 @@
+INSTRUMENTATION_RESULT: stream=
+host pid=9510
+Guest aarch64 glibc 2.39
+hello.so ae6acc85d9dcc261833136aec56e16b06634e68ceb31275fd5395bafdfd3261c
+{"pid":9687,"output":"hello-v1 Honor clock=99680184117339"}
+status=400 {"error":"plugin_digest_mismatch"}
+hello.so bf12dd66b3509cdeb8fa5975290cfc9ad25dde9be2b2124896169aea943e082b
+{"pid":9710,"output":"hello-v2 reload clock=99680431479995"}
+gpu.so 4a446ace59aa70bf4a0c5c8b4f61823a4751a5acc5c0e5e5a7ccb1a0117ecf02
+{"pid":9743,"output":"gpu: Adreno (TM) 850 64\/64"}
+hello.so bf12dd66b3509cdeb8fa5975290cfc9ad25dde9be2b2124896169aea943e082b
+status=502 {"error":"plugin_exit_133"}
+hello.so bf12dd66b3509cdeb8fa5975290cfc9ad25dde9be2b2124896169aea943e082b
+status=504 {"error":"plugin_timeout"}
+hello.so bf12dd66b3509cdeb8fa5975290cfc9ad25dde9be2b2124896169aea943e082b
+{"pid":9791,"output":"hello-v2 recovered clock=99691182162595"}
+INSTRUMENTATION_CODE: -1
+12-12 17:49:59.677  9743  9743 I AdrenoVK-0: Driver Path             : /vendor/lib64/hw/vulkan.adreno.so

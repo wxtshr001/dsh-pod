@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.phonehwvalidation.check5">
+    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="35" />
+    <application android:testOnly="true" android:allowBackup="false" />
+    <instrumentation android:name="io.github.localsensorbridge.HardwareCheck"
+        android:targetPackage="io.github.ccch1mneyyy.dsh_app.test" />
+</manifest>

@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <instrumentation android:name="io.github.localsensorbridge.Probe" android:targetPackage="io.github.phonehwvalidation.ipc3" />
+    <application android:allowBackup="false" android:testOnly="true" />
+</manifest>

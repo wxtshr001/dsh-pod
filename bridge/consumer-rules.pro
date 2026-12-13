@@ -1,0 +1,3 @@
+-keepclasseswithmembernames class io.github.localsensorbridge.** { native <methods>; }
+-keep public interface io.github.localsensorbridge.DexPlugin { *; }
+-keep public interface io.github.localsensorbridge.DexSession { *; }

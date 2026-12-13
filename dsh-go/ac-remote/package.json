@@ -1,0 +1,44 @@
+{
+  "name": "dsh-go-ac-remote",
+  "version": "0.2.2",
+  "description": "PhoneHW 华凌空调遥控器",
+  "engines": { "dsh": ">=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0" },
+  "type": "commonjs",
+  "main": "index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "dshGo": {
+    "v": 1,
+    "title": { "zh": "空调遥控器", "en": "AC Remote" },
+    "icon": "wrench",
+    "contributes": {
+      "composer.tools": [
+        { "id": "remote", "label": { "zh": "空调遥控", "en": "AC" }, "icon": "wrench" }
+      ]
+    }
+  },
+  "phonehw": {
+    "schema": 3,
+    "minRuntime": 5,
+    "dataVersion": 1,
+    "ui": { "entry": "index.html" },
+    "permissions": ["ir.transmit"],
+    "title": "空调遥控器",
+    "actions": [
+      {
+        "id": "set-temp",
+        "module": "native",
+        "effect": "native.ir",
+        "stateKey": "remote",
+        "description": "输入 17 至 30 的两位十进制整数（℃），发射红外，开机制冷、自动风速，无设备回读。相对调温仅当 context 中 power=true、mode=\"cool\"、fan=0 且 temp 与目标均为范围内整数，否则先询问。"
+      }
+    ],
+    "modules": [
+      { "id": "native", "type": "native", "mode": "oneshot", "entry": "phonehw_call", "abi": 1 }
+    ]
+  }
+}
