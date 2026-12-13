@@ -5,9 +5,20 @@ final class WebMediaPolicy {
     static final String VIDEO = "android.webkit.resource.VIDEO_CAPTURE";
     static final String AUDIO = "android.webkit.resource.AUDIO_CAPTURE";
 
-    // Hash navigation stays in the same document. Keep the entire pre-fragment URL exact.
+    // Only the managed entry document can establish trust. Query and fragment are data.
     static boolean isEntry(String entry, String url) {
-        return url != null && (url.equals(entry) || url.startsWith(entry + "#"));
+        return url != null && (url.equals(entry) || url.startsWith(entry + "#") || url.startsWith(entry + "?"));
+    }
+
+    // pushState changes the visible address without starting a new main-frame load.
+    static boolean isRoute(String origin, String document, String current) {
+        String entry = origin + "index.html";
+        if (!isEntry(entry, document) || current == null || !current.startsWith(origin)) return false;
+        if (isEntry(entry, current)) return true;
+        String path = current.substring(origin.length()).split("[?#]", 2)[0];
+        // Allow simple app routes, never file names, escapes or network-path references.
+        return path.isEmpty() || (!path.startsWith("/") && !path.contains("//")
+                && path.matches("[a-zA-Z0-9_~/-]+"));
     }
 
     static boolean allowed(String expectedOrigin, String requestOrigin, String[] resources,

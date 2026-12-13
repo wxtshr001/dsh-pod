@@ -12,6 +12,8 @@ New-Item -ItemType Directory -Force build/hub-tests | Out-Null
 & "$env:JAVA_HOME/bin/java.exe" -ea -cp build/hub-tests io.github.localsensorbridge.WebMediaPolicyTest
 & "$env:JAVA_HOME/bin/javac.exe" -encoding UTF-8 -d build/hub-tests tests/jvm/PagePermissionsTest.java app/src/main/java/io/github/localsensorbridge/PagePermissions.java
 & "$env:JAVA_HOME/bin/java.exe" -ea -cp build/hub-tests io.github.localsensorbridge.PagePermissionsTest
+& "$env:JAVA_HOME/bin/javac.exe" -encoding UTF-8 -d build/hub-tests tests/jvm/PageGestureTest.java app/src/main/java/io/github/localsensorbridge/PageGesture.java
+& "$env:JAVA_HOME/bin/java.exe" -ea -cp build/hub-tests io.github.localsensorbridge.PageGestureTest
 ~~~
 
 以下测试校验相机探测与其他错误码的隔离，以及 Vulkan 特性列表缺失时的返回值。需要 Android SDK 36，运行时把 org.json 放在 Android 桩库前面。

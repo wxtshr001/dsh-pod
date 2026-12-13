@@ -576,6 +576,7 @@ final class AppStore {
         android.content.pm.PackageManager pm = context.getPackageManager();
         return new JSONObject().put("runtime", CURRENT_RUNTIME)
                 .put("sensorStream", true).put("locationStream", true).put("systemActions", true)
+                .put("groupedSensorStart", true).put("independentHaptic", true).put("webMediaRoutes", true)
                 .put("assetFetch", true).put("wasm", true).put("modelFiles", true)
                 .put("dexSession", true).put("dexCamera", true).put("fileExport", true)
                 .put("webCamera", true).put("webMicrophone", true)

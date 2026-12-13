@@ -31,6 +31,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -260,6 +261,9 @@ public final class PhoneApps extends Activity {
         summary.setPadding(dp(4), dp(4), 0, dp(4));
         summaryLine = label("", 13, colors.muted);
         summary.addView(summaryLine, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        Button settings = pillButton("工具设置", "设置网页工具悬浮球", Color.TRANSPARENT, colors.accent);
+        settings.setOnClickListener(view -> showToolSettings());
+        summary.addView(settings);
         Button storage = pillButton("存储管理", "查看可清理的旧版本和保留数据",
                 Color.TRANSPARENT, colors.accent);
         storage.setOnClickListener(view -> showStorage());
@@ -304,6 +308,23 @@ public final class PhoneApps extends Activity {
 
         setContentView(scroll);
         styleSystemBars(colors.dark);
+    }
+
+    private void showToolSettings() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(24), dp(8), dp(24), dp(8));
+        Switch floatingBall = new Switch(this);
+        floatingBall.setText("网页工具悬浮球");
+        floatingBall.setChecked(ToolMenuSettings.floatingBallEnabled(this));
+        floatingBall.setOnCheckedChangeListener((button, enabled) ->
+                ToolMenuSettings.setFloatingBallEnabled(this, enabled));
+        body.addView(floatingBall);
+        TextView hint = label("适用于所有网页工具；重新打开工具后生效。", 13, colors.muted);
+        hint.setPadding(0, dp(8), 0, 0);
+        body.addView(hint);
+        showManagementDialog(new AlertDialog.Builder(this).setTitle("工具设置")
+                .setView(body).setNegativeButton("完成", null).create());
     }
 
     private LinearLayout.LayoutParams tabParams(boolean gap) {

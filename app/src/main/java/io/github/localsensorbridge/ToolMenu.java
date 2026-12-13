@@ -29,6 +29,7 @@ import java.util.Locale;
 /** All management controls live outside the application's WebView. */
 final class ToolMenu {
     static void attach(Activity host, FrameLayout root, Runnable open) {
+        if (!ToolMenuSettings.floatingBallEnabled(host)) return;
         float density = host.getResources().getDisplayMetrics().density;
         int size = Math.round(44 * density);
         TextView chip = new TextView(host) {
@@ -62,7 +63,7 @@ final class ToolMenu {
         chip.setTextSize(21);
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(0xc4293b52);
+        bg.setColor(0x80293b52);
         chip.setBackground(bg);
         chip.setClickable(true);
         chip.setFocusable(true);

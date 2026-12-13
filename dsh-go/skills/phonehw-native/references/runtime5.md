@@ -12,6 +12,8 @@
 
 ## 跨设备硬件检查
 
+先查看 `sh "$S" capabilities`。仅当 `host.independentHaptic === true` 时，一次前台点按可在 1.5 秒内额外调用一次 `PhoneHW.haptic(20)`，主操作前后均可。旧宿主省略这次附带振动，避免消耗主操作的点击。多传感器联合启动和网页路由分别检查 [groupedSensorStart](streams.md) 与 [webMediaRoutes](capabilities.md)。
+
 前台托管页面可先检查 `typeof PhoneHW.hardware === "function"`，再用 `JSON.parse(PhoneHW.hardware("camera"))` 查询本应用已声明的硬件。滤镜预览用 `camera`（后摄），DEX 相机用 `camera.dex`（任意摄像头），网页音视频分别用 `camera.web` 和 `microphone.web`，其他可查项为 `microphone`、`bluetooth`、`ir.transmit`、`haptic`、`sensors`（至少一种受支持的传感器）和 `location`（系统声明定位能力）。滤镜和 DEX 的相机清单权限仍写 `camera`。
 
 `present: false` 时提示缺少硬件，保留其他功能。`present: true` 仅说明系统报告存在，仍需按原流程点按、授权并处理调用失败。旧宿主没有此方法，或探测返回 `hardware_probe_failed` 时可沿用原调用流程。查询不会启动硬件或获取权限。

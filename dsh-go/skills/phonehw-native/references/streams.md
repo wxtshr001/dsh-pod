@@ -2,7 +2,9 @@
 
 先查询 `sh "$S" capabilities`，仅当返回的 `host.sensorStream` 或 `host.locationStream` 明确为 `true` 时使用对应接口。托管工程的 `permissions` 按需加入 `"sensors"` 和 `"location"`；无需定位时不要声明 `location`。内联页面不支持。只有已激活且处于前台的页面可访问。
 
-先调用 `PhoneHW.ready()`，然后由用户在页面的真实点击回调中立即调用 `PhoneHW.stream("start", JSON.stringify({type: ...}))`。每次 start 都需要独立点击，包括重新开始和订阅不同类型。支持的类型：`accelerometer`、`gyroscope`、`magnetometer`、`light`、`proximity`、`pressure` 和 `location`。前六项需要 `sensors`，定位需要 `location`。同步返回值为 JSON 字符串：`{"accepted":true}` 只表示请求已受理，或返回 `error`；实际结果通过 `window.onPhoneHWStream` 异步回调。
+先调用 `PhoneHW.ready()`，再在用户真实点击时直接调用 `PhoneHW.stream("start", JSON.stringify({type: ...}))`。声明 `sensors` 后可订阅 `accelerometer`、`gyroscope`、`magnetometer`、`light`、`proximity` 和 `pressure`。声明 `location` 后可单独申请定位。同步返回的 `{"accepted":true}` 只表示请求已受理，实际结果通过 `window.onPhoneHWStream` 返回。
+
+`host.groupedSensorStart === true` 时，一次点按后 1.5 秒内可以连续订阅多种普通传感器，每种限一次。例如「开始运动分析」依次启动加速度计与陀螺仪，分别处理每项的错误。重复启动、定位、相机、DEX 等需另一次点按。旧宿主或能力未知时，每次启动都用独立点击。`tap_required` 时提示用户再次点按，不循环重试。
 
 ```js
 window.onPhoneHWStream = e => {

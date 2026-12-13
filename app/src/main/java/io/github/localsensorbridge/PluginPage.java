@@ -11,6 +11,9 @@ import android.os.VibratorManager;
 import android.content.pm.PackageManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.provider.MediaStore;
 import android.graphics.RectF;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -26,7 +29,6 @@ import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicLong;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import io.github.localsensorbridge.SensorServer.ApiException;
@@ -193,6 +195,7 @@ public final class PluginPage extends Activity {
     private PageSystem system;
     // WebView does not report when every track has stopped; reserve until this page closes.
     private PermissionRequest webMediaRequest;
+    private String mainDocument;
     private AlertDialog webMediaDialog;
     private boolean webPermissionPending, webPermissionResultReady, webMediaGranted, webCameraLocked, webMicrophoneLocked;
     private static final int WEB_MEDIA_REQUEST = 76;
@@ -214,11 +217,13 @@ public final class PluginPage extends Activity {
     private static final String INVALID = "{\"error\":\"invalid_parameters\"}";
 
     private boolean tapped() {
-        long tap = gesture.getAndSet(-1);
-        return authorizedPage() && tap >= 0 && SystemClock.uptimeMillis() - tap <= 1500;
+        return authorizedPage() && gesture.primary(SystemClock.uptimeMillis());
+    }
+    private boolean tappedForWebMedia() {
+        return authorizedPage() && gesture.webMedia(SystemClock.uptimeMillis());
     }
     private Pending page;
-    private final AtomicLong gesture = new AtomicLong(-1);
+    private final PageGesture gesture = new PageGesture();
     private volatile boolean active;
     private PeripheralFeatures hardware;
     private DexRunner.Call currentCall;
@@ -279,9 +284,7 @@ public final class PluginPage extends Activity {
         if (start && !Set.of("none","tone","mic").contains(payload))
             return "{\"error\":\"invalid_source\"}";
         if (start || action.equals("resume")) {
-            long tap = gesture.getAndSet(-1);
-            if (tap < 0 || SystemClock.uptimeMillis() - tap > 1500)
-                return "{\"error\":\"tap_required\"}";
+            if (!tapped()) return TAP;
             if (start ? payload.equals("mic") : session.usesMic()) {
                 if (!page.microphone) return "{\"error\":\"microphone_not_declared\"}";
                 String mic = android.Manifest.permission.RECORD_AUDIO;
@@ -395,7 +398,7 @@ public final class PluginPage extends Activity {
         web = new WebView(this) {
             @Override public boolean dispatchTouchEvent(MotionEvent event) {
                 if (event.getActionMasked() == MotionEvent.ACTION_UP && authorizedPage())
-                    gesture.set(SystemClock.uptimeMillis());
+                    gesture.tap(SystemClock.uptimeMillis());
                 return super.dispatchTouchEvent(event);
             }
         };
@@ -436,6 +439,9 @@ public final class PluginPage extends Activity {
         });
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                gesture.clear();
+                mainDocument = url;
+                if (webMediaRequest != null) cancelWebMedia(true);
                 if (streams != null) streams.stopAll();
                 if (system != null) system.pause();
             }
@@ -533,7 +539,7 @@ public final class PluginPage extends Activity {
     }
 
     private void showToolMenu() {
-        gesture.set(-1);
+        gesture.clear();
         if (!authorizedPage()) {
             Toast.makeText(this, "工具尚未激活，请稍后再试", Toast.LENGTH_SHORT).show();
             return;
@@ -591,7 +597,7 @@ public final class PluginPage extends Activity {
         if (desktopPending) failDesktop("launch_cancelled");
         stopSession();
         stopCamera();
-        gesture.set(-1);
+        gesture.clear();
         if (!webPermissionPending) cancelWebMedia(true);
         if (web != null) {
             web.evaluateJavascript("window.__phonehwVisibility?.(true)", null);
@@ -626,6 +632,7 @@ public final class PluginPage extends Activity {
         finish();
     }
     @Override protected void onDestroy() {
+        gesture.clear();
         closePageServices();
         cancelWebMedia(true);
         stopSession();
@@ -713,7 +720,7 @@ public final class PluginPage extends Activity {
         String[] resources = request.getResources();
         String requestedOrigin = request.getOrigin() == null ? null : request.getOrigin().toString();
         if (page.release == null || !authorizedPage() || web == null ||
-                !WebMediaPolicy.isEntry(origin + "index.html", web.getUrl()) ||
+                !WebMediaPolicy.isRoute(origin, mainDocument, web.getUrl()) ||
                 !WebMediaPolicy.allowed(origin.substring(0, origin.length() - 1), requestedOrigin,
                         resources, page.webCamera, page.webMicrophone)) {
             record("web_media policy_blocked");
@@ -725,7 +732,7 @@ public final class PluginPage extends Activity {
             request.deny();
             return;
         }
-        if (!tapped()) {
+        if (!tappedForWebMedia()) {
             permissionGate.finish(WEB_MEDIA_REQUEST);
             record("web_media tap_required");
             Toast.makeText(this, "请再次点按相机或麦克风的开启按钮", Toast.LENGTH_SHORT).show();
@@ -742,7 +749,11 @@ public final class PluginPage extends Activity {
                 .setNegativeButton("拒绝", (dialog, which) -> cancelWebMedia(true))
                 .setPositiveButton("允许", (dialog, which) -> {
                     webMediaDialog = null;
-                    if (webMediaRequest != request || !authorizedPage()) { cancelWebMedia(true); return; }
+                    if (webMediaRequest != request) return;
+                    if (!authorizedPage() || web == null || !WebMediaPolicy.isRoute(origin, mainDocument, web.getUrl())) {
+                        cancelWebMedia(true);
+                        return;
+                    }
                     ArrayList<String> missing = new ArrayList<>();
                     if (video && !cameraGranted()) missing.add(android.Manifest.permission.CAMERA);
                     if (audio && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
@@ -772,7 +783,7 @@ public final class PluginPage extends Activity {
         boolean video = Arrays.asList(resources).contains(WebMediaPolicy.VIDEO);
         boolean audio = Arrays.asList(resources).contains(WebMediaPolicy.AUDIO);
         if (!authorizedPage() || isFinishing() || isDestroyed() || web == null ||
-                !WebMediaPolicy.isEntry(origin + "index.html", web.getUrl()) ||
+                !WebMediaPolicy.isRoute(origin, mainDocument, web.getUrl()) ||
                 video && !cameraGranted() || audio && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
                 android.content.pm.PackageManager.PERMISSION_GRANTED) {
             cancelWebMedia(true);
@@ -1035,7 +1046,10 @@ public final class PluginPage extends Activity {
             if (type == null || !("start".equals(action) || "stop".equals(action))) return INVALID;
             if (streams == null || page.release == null || !authorizedPage() ||
                     ("location".equals(type) ? !page.location : !page.sensors)) return DENIED;
-            if ("start".equals(action) && !tapped()) return TAP;
+            if ("start".equals(action)) {
+                boolean allowed = "location".equals(type) ? tapped() : gesture.sensor(type, SystemClock.uptimeMillis());
+                if (!allowed) return TAP;
+            }
             return streams.control(action, payload);
         }
 
@@ -1115,11 +1129,15 @@ public final class PluginPage extends Activity {
             return document(path, mime, name);
         }
 
-        private String document(String key, String mime, String name) {
+        private synchronized String document(String key, String mime, String name) {
             if (picking) return "{\"error\":\"picker_busy\"}";
             picking = true;
             runOnUiThread(() -> {
                 if (!authorizedPage()) { picking = false; return; }
+                if (key != null && webMediaGranted) {
+                    confirmMediaDownload(key, mime, name);
+                    return;
+                }
                 exportKey = key;
                 try {
                     Intent intent = new Intent(key == null ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT)
@@ -1135,10 +1153,75 @@ public final class PluginPage extends Activity {
             return ACCEPTED;
         }
 
+        private void confirmMediaDownload(String key, String mime, String name) {
+            try {
+                new AlertDialog.Builder(PluginPage.this)
+                        .setTitle("保存文件")
+                        .setMessage("文件：" + name + "\n保存到：下载/DSH Pod")
+                        .setNegativeButton("取消", (dialog, which) -> cancelMediaDownload())
+                        .setOnCancelListener(dialog -> cancelMediaDownload())
+                        .setPositiveButton("保存", (dialog, which) -> {
+                            if (!authorizedPage() || page == null || page.release == null ||
+                                    PageFiles.source(page.release, key) == null) {
+                                picking = false;
+                                if (page != null && page.release != null && page.release.usable())
+                                    notifyPage("Save", "{\"error\":\"export_failed\"}");
+                                return;
+                            }
+                            AppStore.Release release = page.release;
+                            new Thread(() -> {
+                                String result;
+                                try {
+                                    PageDownload.save(new PageDownload.Store<Uri>() {
+                                        public Uri create() {
+                                            ContentValues values = new ContentValues();
+                                            values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                                            values.put(MediaStore.Downloads.MIME_TYPE, mime);
+                                            values.put(MediaStore.Downloads.RELATIVE_PATH,
+                                                    android.os.Environment.DIRECTORY_DOWNLOADS + "/DSH Pod");
+                                            values.put(MediaStore.Downloads.IS_PENDING, 1);
+                                            return getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                                        }
+                                        public java.io.OutputStream open(Uri uri) throws Exception {
+                                            return getContentResolver().openOutputStream(uri, "w");
+                                        }
+                                        public void publish(Uri uri) throws Exception {
+                                            if (!release.usable()) throw new IOException("inactive");
+                                            ContentValues values = new ContentValues();
+                                            values.put(MediaStore.Downloads.IS_PENDING, 0);
+                                            if (getContentResolver().update(uri, values, null, null) != 1)
+                                                throw new IOException("publish failed");
+                                        }
+                                        public void delete(Uri uri) { getContentResolver().delete(uri, null, null); }
+                                    }, out -> PageFiles.export(release, key, out));
+                                    result = new JSONObject().put("saved", true).put("path", key).toString();
+                                } catch (Exception e) {
+                                    result = "{\"error\":\"export_failed\"}";
+                                }
+                                String reply = result;
+                                runOnUiThread(() -> {
+                                    picking = false;
+                                    if (release.usable()) notifyPage("Save", reply);
+                                });
+                            }, "phonehw-download").start();
+                        }).show();
+            } catch (RuntimeException unavailable) {
+                picking = false;
+                notifyPage("Save", "{\"error\":\"picker_unavailable\"}");
+            }
+        }
+
+        private void cancelMediaDownload() {
+            if (!picking) return;
+            picking = false;
+            if (page != null && page.release != null && page.release.usable())
+                notifyPage("Save", "{\"error\":\"cancelled\"}");
+        }
+
         @JavascriptInterface public String haptic(int ms) {
             if (!page.haptic) return DENIED;
-            if (!tapped()) return TAP;
             if (ms < 1 || ms > 200) return INVALID;
+            if (!authorizedPage() || !gesture.haptic(SystemClock.uptimeMillis())) return TAP;
             try {
                 Vibrator vibrator = pageVibrator();
                 if (vibrator == null || !vibrator.hasVibrator()) return "{\"error\":\"vibrator_unavailable\"}";

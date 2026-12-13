@@ -76,7 +76,9 @@ sh "$S" capabilities --bridge
 | `camera` | `PhoneHW.camera(action,payload)` | 使用宿主提供的 GLSL 相机滤镜预览。若改为 DEX，省略 `assets/filter.glsl` 并使用 DEX `session`，宿主会把该清单能力映射为内部 `camera.dex`。 |
 | `microphone` | `PhoneHW.session(action,payload)` | Native `session` 获取 16 kHz 单声道 PCM。不要与 `microphone.web` 混为一类接口。 |
 
-浏览器媒体请求必须从本机托管入口 `index.html` 同源发起，允许 `#/vision` 等片段路由。页面需声明所请求的媒体类型。真实点按后直接调用 `getUserMedia`，不要先调用其他消耗点击的接口或等待模型加载。宿主会先显示应用说明，再按需申请 Android 权限。若页面同时需要相机和麦克风，在同一次请求中声明实际需要的媒体类型：
+网页从本机托管入口 `index.html` 同源发起请求，先声明需要的媒体类型。用户点按后直接调用 `getUserMedia`，避免先启动传感器或调用 DEX。宿主会显示应用说明，再按需申请 Android 权限。若同时需要相机和麦克风，在同一次请求中声明两者。
+
+`host.webMediaRoutes === true` 时，允许入口带查询串、片段以及同一文档内的 `history.pushState` 路由（例如 `/lab/vision?mode=rear`）。路径段使用英文字母、数字、下划线、短横线或波浪号。刷新或直接加载其他路径不能继承入口权限。宿主仅允许尚未用于其他主要操作的真实点按在 5 秒内触发网页媒体确认框，模型加载较久时应先加载完再显示启动按钮。旧宿主或能力未知时保留 `index.html`，优先直接点按启动。
 
 ```js
 // 仅预览时不申请录音。用户明确要录制声音时才同时请求 audio。
@@ -85,7 +87,7 @@ video.srcObject = stream
 await video.play()
 ```
 
-界面需要明确的「开始相机」或「开始录音」按钮。网页使用 `getUserMedia` 失败时，不要调用仅供 DEX 相机会话的 `requestCamera()` 或伪造点击重试。入口保留 `index.html` 路径，不使用查询串或改写路径的 `pushState`。请求获准后才能呈现画面或处理音频。结束时停止每条轨道并清空 `srcObject`：
+界面需要明确的「开始相机」或「开始录音」按钮。网页使用 `getUserMedia` 失败时，不要调用仅供 DEX 相机会话的 `requestCamera()` 或伪造点击重试。请求获准后才能呈现画面或处理音频。结束时停止每条轨道并清空 `srcObject`：
 
 ```js
 stream.getTracks().forEach(track => track.stop())

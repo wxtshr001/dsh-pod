@@ -9,7 +9,7 @@ import { requestPage } from './release.mjs'
 const flags = ['dexSession', 'dexCamera', 'fileExport', 'webCamera', 'webMicrophone',
   'cameraPermission', 'microphonePermission', 'cameraHardware', 'microphoneHardware',
   'bluetoothHardware', 'irHardware', 'assetFetch', 'wasm', 'modelFiles', 'sensorStream',
-  'locationStream', 'systemActions']
+  'locationStream', 'systemActions', 'groupedSensorStart', 'independentHaptic', 'webMediaRoutes']
 const SYSTEM_TOOLS = new Set(['apps', 'open', 'intent', 'calendar_list', 'notify', 'clipboard', 'screen'])
 const SENSOR_UNITS = {
   accelerometer: 'm/s²', gravity: 'm/s²', linear_acceleration: 'm/s²',
