@@ -7,8 +7,8 @@
 - 整理 DSH Go 与 PhoneHW 的独立社区衍生源码和发行准备流程。
 - 增加「我的应用」统一入口、应用归档与恢复、版本和空间管理。
 - 增加托管应用卸载、可选清除数据、保留数据清理及 Ubuntu 源码库存盘点。
-- 补充 AGPL、上游归属、品牌素材、隐私和安全说明。
-- 项目名称改为 `DSH Pod`，Android 发行配置使用 `io.github.dshpod.app`。品牌权属仍待核实，详见[上游说明](docs/UPSTREAM.md)。
+- 补充 AGPL、上游归属、隐私和安全说明。
+- 项目名称改为 `DSH Pod`，Android 发行配置使用 `io.github.dshpod.app`。详见[上游说明](docs/UPSTREAM.md)。
 
 ## 发行状态
 

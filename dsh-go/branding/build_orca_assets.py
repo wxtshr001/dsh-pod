@@ -427,7 +427,6 @@ def build_orca_pet() -> list[tuple[str, Image.Image]]:
         "id": "orca-pet",
         "name": "黑虎鲸",
         "author": "DSH Pod",
-        "license": "AGPL-3.0",
         "source": "Original Black Orca pixel pet generated for DSH Pod",
         "pixelArt": True,
         "scale": scale,

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="dsh-go/branding/android_res/mipmap-xxxhdpi/ic_launcher.png" width="100" alt="DSH Pod 黑虎鲸图标">
+<img src="dsh-go/branding/android_res/mipmap-xxxhdpi/ic_launcher.png" width="100" alt="DSH Pod 图标">
 
 # DSH Pod
 
@@ -103,16 +103,8 @@
 | **[系统架构](docs/architecture.md)** | 四层职责、六种运行时形态、发布门禁、双界面协议与安全边界 |
 | **[构建与部署指南](docs/build-and-deploy.md)** | 从源码构建 DSH Pod，部署 PhoneHW、开发工具和统一入口 |
 | **[PhoneHW 底层硬件桥接](docs/phonehw-bridge.md)** | PHW3 共享内存协议、Ubuntu CLI / Python / C SDK 与 `/v1/*` 硬件接口 |
-| **[黑虎鲸素材](dsh-go/branding/README.md)** | 图标、桌宠动作、贴纸与素材生成方法 |
 | **[隐私](PRIVACY.md) · [安全](SECURITY.md)** | 硬件权限、对话数据与可信代码边界 |
 | **[版本说明](CHANGELOG.md) · [发行指南](docs/RELEASE.md)** | 版本变化、源码归档与签名流程 |
-
-<details>
-<summary>看看 DSH Pod 的黑虎鲸桌宠 · 20 组动作</summary>
-
-![黑虎鲸桌宠动作预览](dsh-go/branding/concepts/orca-pet-20poses-preview.png)
-
-</details>
 
 ---
 
@@ -121,4 +113,3 @@
 - **使用边界**　Ubuntu、DEX 和原生模块可能与宿主共享 Android 应用身份。请勿运行来源不明的脚本或工具包。
 - **上游致谢**　构建于 [DSH Go](https://github.com/ccch1mneyyy/dsh-Go)（原作者 [ccch1mneyyy](https://github.com/ccch1mneyyy)）与 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 之上。本项目为独立社区实验，与 DeepSeek 官方及 DSH Go 原作者无从属关系。
 - **代码许可**　主体代码采用 [AGPL-3.0](LICENSE)。上游 SDK、示例及第三方组件保留各自许可。详见[署名](NOTICE.md)、[上游说明](docs/UPSTREAM.md)和[第三方声明](THIRD_PARTY_NOTICES.md)。
-- **品牌与素材**　DSH Pod 使用黑虎鲸图标和桌宠。上游名称、标识与吉祥物不在代码许可范围内。图稿与桌宠包的具体条款见[素材声明](ASSETS.md)。

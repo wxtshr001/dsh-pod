@@ -55,7 +55,7 @@ cd phonehw
 bash dsh-go/build-local.sh debug
 ```
 
-脚本读取上游固定提交，并在新目录中应用 PhoneHW、独立应用标识、服务配置与黑虎鲸素材。APK 输出在 `build/dsh-pod/upstream/app/build/app/outputs/flutter-apk/`，手机端技能归档在 `build/dsh-pod/phonehw/build/phonehw-native.tar.gz`（均相对原仓库根目录）。完整依赖及签名步骤见[发行指南](RELEASE.md)。
+脚本读取上游固定提交，并在新目录中应用 PhoneHW、独立应用标识、服务配置与应用资源。APK 输出在 `build/dsh-pod/upstream/app/build/app/outputs/flutter-apk/`，手机端技能归档在 `build/dsh-pod/phonehw/build/phonehw-native.tar.gz`（均相对原仓库根目录）。完整依赖及签名步骤见[发行指南](RELEASE.md)。
 
 历史 [Windows 重打包](../dsh-go/packaging/README.md)只用于核对旧版问题。原 APK 中的图片和预编译 Flutter 代码不会被这种方式替换，禁止将输出当作独立版发布。
 

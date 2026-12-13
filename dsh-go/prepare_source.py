@@ -22,7 +22,7 @@ OMIT = ("packages/dartssh2/test/", "app/ios/", "app/ohos/", "tooling/ios/", "too
 LOCAL = {"app", "bridge", "compute", "docs", "dsh-go", "gradle", "licenses",
          "plugins", "probe", "tests", "ubuntu", ".gitattributes", ".gitignore",
          "gradle.properties", "gradlew", "gradlew.bat", "build.gradle.kts",
-         "settings.gradle.kts", "build.ps1", "LICENSE", "README.md", "ASSETS.md",
+         "settings.gradle.kts", "build.ps1", "LICENSE", "README.md",
          "CHANGELOG.md", "NOTICE.md", "THIRD_PARTY_NOTICES.md", "PRIVACY.md", "SECURITY.md"}
 
 
@@ -123,7 +123,7 @@ def prepare(repo, out):
                 target.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
             else:
                 shutil.copyfile(path, target)
-        for name in ("LICENSE", "NOTICE.md", "ASSETS.md", "THIRD_PARTY_NOTICES.md",
+        for name in ("LICENSE", "NOTICE.md", "THIRD_PARTY_NOTICES.md",
                      "docs/RELEASE.md", "PRIVACY.md", "SECURITY.md"):
             if not (work / "phonehw" / name).is_file():
                 raise ValueError(f"Missing disclosure: {name}")
