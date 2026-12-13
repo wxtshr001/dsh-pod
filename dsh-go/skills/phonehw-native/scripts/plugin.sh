@@ -123,6 +123,8 @@ build_dex() {
     node "$skill/scripts/cache.mjs" mark dex backend.dex >/dev/null 2>&1 || :
 }
 case "${1:-}" in
+    deps) shift; python3 -I "$skill/scripts/deps.py" "$@" ;;
+    capabilities) shift; node "$skill/scripts/capabilities.mjs" "$@" ;;
     limit-history) limit_history || { echo 'Cannot enable local tool history limit' >&2; exit 1; } ;;
     hub-install) test "$#" = 1 || exit 2; hub_install ;;
     hub-status|inventory|clean-link) node "$skill/scripts/library.mjs" "$@" ;;
@@ -134,7 +136,7 @@ case "${1:-}" in
             session) doctor_native; grep -q phonehw_session "$base/phonehw_plugin.h" ;;
             dex) doctor_dex ;;
             hybrid) doctor_native && doctor_dex ;;
-            web|camera) shared_doctor ;;
+            web|camera|webcamera) shared_doctor ;;
             dev) doctor_dev ;;
             *) echo 'Usage: plugin.sh doctor [web|native|dex|session|hybrid|camera|dev]' >&2; exit 2 ;;
         esac ;;
@@ -145,8 +147,15 @@ case "${1:-}" in
         if [ "$#" -gt 0 ] && [ "$1" != --plugin ]; then permission=$1; shift; fi
         if [ "${1:-}" = --plugin ]; then plugin=1; shift; fi
         test "$#" = 0 || exit 2
-        node -e 'if (!/^[a-z][a-z0-9-]{0,35}$/.test(process.argv[1]) || !process.argv[2].trim() || [...process.argv[2]].length>8 || !["web","native","dex","session","hybrid","camera"].includes(process.argv[3])) throw Error("Use a lowercase slug, a 1-8 character title, and web/native/dex/session/hybrid/camera backend")' "$id" "$title" "$type"
-        case "$type:$permission" in *:|session:microphone|hybrid:ir.transmit) ;; *) echo 'Invalid permission' >&2; exit 2 ;; esac
+        node -e 'if (!/^[a-z][a-z0-9-]{0,35}$/.test(process.argv[1]) || !process.argv[2].trim() || [...process.argv[2]].length>8 || !["web","native","dex","session","hybrid","camera","webcamera"].includes(process.argv[3])) throw Error("Use a lowercase slug, a 1-8 character title, and web/native/dex/session/hybrid/camera/webcamera backend")' "$id" "$title" "$type"
+        case "$type:$permission" in
+            *:|session:microphone|hybrid:ir.transmit) ;;
+            web:*)
+                test -z "$plugin" || { echo 'Page permissions require a managed app' >&2; exit 2; }
+                node -e 'const p=process.argv[1].split(","); const allowed=new Set(["camera.web","microphone.web","sensors","location","system.actions","wasm","model.files","files.pick","haptic"]); if (new Set(p).size!==p.length || p.some(v=>!allowed.has(v))) process.exit(2)' "$permission" ||
+                    { echo 'Invalid web permission list' >&2; exit 2; } ;;
+            *) echo 'Invalid permission' >&2; exit 2 ;;
+        esac
         if [ -f "$base/$id/package.json" ]; then
             echo "Existing project: $base/$id" >&2
             exit 1
@@ -167,14 +176,14 @@ case "${1:-}" in
             cp -R "$skill/assets/java" .
         fi
         mkdir -p assets tests
-        if [ "$type" = camera ]; then
-            cp -R "$skill/assets/camera/"* .
+        if [ "$type" = camera ] || [ "$type" = webcamera ]; then
+            cp -R "$skill/assets/$type/"* .
         fi
         node - "$id" "$title" "$type" "$permission" "$plugin" <<'JS'
 const fs = require("fs")
 const id = process.argv[2], title = process.argv[3], type = process.argv[4]
 const session = type === "session"
-const pageBackend = type === "camera" ? "web" : type
+const pageBackend = ["camera","webcamera"].includes(type) ? "web" : type
 const name = "dsh-go-" + id
 const entry = {dex:"local.plugin.Main", web:"index.html", native:"phonehw_call", session:"phonehw_session"}[type]
 const pkg = {name, version:"0.1.0", type:"module",
@@ -184,8 +193,10 @@ const pkg = {name, version:"0.1.0", type:"module",
   dsh:{bundle:{patch:"./cordis.patch.yml"}},
   dshGo:{v:1,title:{zh:title,en:title},icon:"wrench",contributes:{
     "composer.tools":[{id:"launch",label:{zh:title,en:title},icon:"wrench"}]}}}),
-  phonehw:type==="camera"?{schema:3,minRuntime:5,dataVersion:1,ui:{entry:"index.html"},
-    permissions:["camera"],title,modules:[]}:
+  phonehw:type==="web" && process.argv[5]?{schema:3,minRuntime:5,dataVersion:1,ui:{entry:"index.html"},
+    permissions:process.argv[5].split(","),title,modules:[]}:
+    ["camera","webcamera"].includes(type)?{schema:3,minRuntime:5,dataVersion:1,ui:{entry:"index.html"},
+    permissions:[type==="camera"?"camera":"camera.web"],title,modules:[]}:
     type==="hybrid"?{schema:3,minRuntime:4,dataVersion:1,ui:{entry:"index.html"},
     permissions:process.argv[5]?[process.argv[5]]:[],title,
     modules:[{id:"native",type:"native",entry:"phonehw_call",abi:1,mode:"oneshot"},
@@ -197,7 +208,7 @@ fs.writeFileSync("package.json", JSON.stringify(pkg,null,2))
 if (pkg.dsh) fs.writeFileSync("cordis.patch.yml","- insert:\n    - id: "+name+"\n      name: "+name+"\n")
 const escapeHtml = value => value.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;")
 fs.writeFileSync("index.html",fs.readFileSync("index.html","utf8").replace("BACKEND_TYPE",pageBackend).replaceAll("PAGE_TITLE",()=>escapeHtml(title)))
-fs.writeFileSync(".gitignore", ".phonehw/\n/imports/\nbackend.so\nbackend.dex\nphonehw-preview.png\n*.tmp\nnode_modules/\n")
+fs.writeFileSync(".gitignore", ".phonehw/\n/.venv/\n/imports/\nbackend.so\nbackend.dex\nphonehw-preview.png\n*.tmp\nnode_modules/\n")
 fs.writeFileSync("SPEC.md", `# ${title} (${id})\n\n- 用途：\n- 约束：离线运行，仅声明必需权限\n- 验证：sh "$S" build && sh "$S" check\n- 限制：仅限前台运行与显式授权能力\n`)
 JS
         if command -v git >/dev/null 2>&1; then
@@ -238,7 +249,7 @@ JS
             fi
         fi
         if [ "$1" = install ] && [ "$kind" != managed ]; then dsh plugin --profile web add "$PWD"; fi ;;
-    rollback|status|import|list|logs|inspect|diagnose|screenshot|gc|action|archive|restore|uninstall|clear-data) release "$@" ;;
+    rollback|status|import|import-model|list|logs|inspect|diagnose|screenshot|gc|action|archive|restore|uninstall|clear-data) release "$@" ;;
     open)
         kind=$(project_kind)
         if [ "$kind" = inline ]; then
@@ -247,5 +258,5 @@ JS
             release open >/dev/null
         fi
         echo 'Page opened' ;;
-    *) echo 'plugin.sh hub-install | hub-status | inventory | clean-build [--confirm id --preview digest] | clean-link --id id --confirm id | agent [--request-id id] [--at version revision] find|find-archived|help|context|run|receipt|handoff|open ... | doctor [web|native|dex|session|hybrid|camera|dev] | new slug title [web|native|dex|session|hybrid|camera] [microphone|ir.transmit] [--plugin] | limit-history | grant-page | build | check | install | open | publish | rollback version | status [--id id] | list | logs | inspect | diagnose | screenshot [path] | import dir [name] | gc [--id id] [--apply] [version ...] | archive [--id id] | restore [--id id] | uninstall [--id id] version --confirm id [--clear-data] | clear-data [--id id] --confirm id | action id [input]' >&2; exit 2 ;;
+    *) echo 'plugin.sh capabilities [--bridge] [--system] [--dev] | deps --help | hub-install | hub-status | inventory | clean-build [--confirm id --preview digest] | clean-link --id id --confirm id | agent [--request-id id] [--at version revision] find|find-archived|help|context|run|receipt|handoff|open ... | doctor [web|native|dex|session|hybrid|camera|dev] | new slug title [web|native|dex|session|hybrid|camera|webcamera] [microphone|ir.transmit|web-permissions-csv] [--plugin] | limit-history | grant-page | build | check | install | open | publish | rollback version | status [--id id] | list | logs | inspect | diagnose | screenshot [path] | import dir [name] | import-model dir name | gc [--id id] [--apply] [version ...] | archive [--id id] | restore [--id id] | uninstall [--id id] version --confirm id [--clear-data] | clear-data [--id id] --confirm id | action id [input]' >&2; exit 2 ;;
 esac

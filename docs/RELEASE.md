@@ -29,7 +29,7 @@ cd ../phonehw
 bash dsh-go/build-local.sh debug
 ```
 
-脚本从当前快照编译 Bridge AAR 与 ARM64 Ubuntu SDK，打包 Skill，生成并校验 arm64 运行时，通过 Flutter 的 arm64 flavor 构建。正式配置另构建 tawcroot。调试包为 `io.github.dshpod.app.debug`，正式配置为 `io.github.dshpod.app`。产品版本暂为 1.0.0+1，协议兼容版本单独保留。APK 在 `upstream/app/build/app/outputs/flutter-apk/`。手机端技能、Hub 和现场编译工具链的初始化见[部署说明第 4 节](build-and-deploy.md#4-手机侧-ubuntu-环境初始化)，基础安装与面板注册在正常启动时自动尝试。需要 Java/C 编译的本机验收请看[完整调试包](build-and-deploy.md#42-选择开发能力)。
+脚本从当前快照编译 Bridge AAR 与 ARM64 Ubuntu SDK，打包 Skill，生成并校验 arm64 运行时，通过 Flutter 的 arm64 flavor 构建。正式配置另构建 tawcroot。调试包为 `io.github.dshpod.app.debug`，正式配置为 `io.github.dshpod.app`。产品版本暂为 1.0.0+1，协议兼容版本单独保留。APK 在 `upstream/app/build/app/outputs/flutter-apk/`。手机端技能、Hub 和现场编译工具链的初始化见[部署说明第 4 节](build-and-deploy.md#4-手机侧-ubuntu-环境初始化)，基础安装与面板注册在正常启动时自动尝试。调试构建默认内置 Java/C 编译工具链，正式构建仍为基础包。依赖及精简选项见[完整调试包](build-and-deploy.md#42-选择开发能力)。
 
 不要用上游 `--run`、`--side` 或默认的上游发行脚本。它们使用其他产品的配置，可能引入私有伴侣包、更新通道或推广。不要用 `dsh-go/packaging/pack.ps1` 生成独立版。
 

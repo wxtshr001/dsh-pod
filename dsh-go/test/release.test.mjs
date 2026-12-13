@@ -178,6 +178,23 @@ test('schema 2 accepts integer runtimes from 2 through 5 and preserves its exact
   }
 })
 
+test('WebView capture requires explicit runtime 5 permissions without a native module or shader', async () => {
+  const dir = await makeProject()
+  try {
+    for (const [minRuntime, permissions, valid] of [
+      [5, ['camera.web'], true], [5, ['microphone.web'], true],
+      [5, ['camera.web', 'microphone.web'], true], [4, ['camera.web'], false],
+      [4, ['microphone.web'], false], [5, ['camera.web', 'camera.web'], false],
+      [5, ['camera.web', 'camera'], false], [5, ['microphone'], false], [5, ['capture.web'], false],
+    ]) {
+      const phonehw = { ...manifest3([], permissions), minRuntime }
+      await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'web-capture', version: '1.0.0', phonehw }))
+      const result = await invoke(dir, ['check'])
+      assert.equal(result.code === 0, valid, JSON.stringify(phonehw))
+    }
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
 test('schema 3 validates modules and permissions and collects one artifact per module type', async () => {
   const dir = await makeProject()
   const modules = [schema3Module('native', 'session', 'audio'), schema3Module('dex', 'oneshot', 'display')]
@@ -387,6 +404,44 @@ test('publish streams only allowed resources, writes a manifest and history reco
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('model imports require a declared capability, a named single weight and an exact receipt', async () => {
+  const dir = await makeProject()
+  const input = join(dir, 'imports', 'vision')
+  const inboxRoot = join(dir, 'staging')
+  const command = ['import-model', 'imports/vision', 'vision']
+  let supported = false, sends = 0, badReceipt = false
+  const requestHost = async raw => {
+    const req = JSON.parse(raw)
+    if (req.op === 'capabilities') return JSON.stringify({ runtime: 5, modelFiles: supported })
+    sends++
+    assert.equal(req.op, 'import')
+    assert.equal(req.model, true)
+    assert.equal(req.name, 'vision')
+    const staged = JSON.parse(await readFile(join(inboxRoot, req.ticket, '.manifest.json'), 'utf8'))
+    assert.equal(staged.model, true)
+    assert.deepEqual(staged.files.map(f => f.path), ['model.bin'])
+    return JSON.stringify({ imported: true, model: !badReceipt, name: req.name, sha256: req.sha256, revision: 1 })
+  }
+  const send = async (args = command) => (await invoke(dir, args, { inboxRoot, requestHost })).code
+  try {
+    await mkdir(input, { recursive: true })
+    await writeFile(join(input, 'model.bin'), 'weights')
+    assert.notEqual(await send(), 0)
+    const phonehw = { ...manifest3([], ['model.files', 'wasm', 'sensors', 'location', 'system.actions']), minRuntime: 5 }
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'vision', version: '1.0.0', phonehw }))
+    assert.notEqual(await send(), 0)
+    supported = true
+    assert.notEqual(await send(command.slice(0, 2)), 0)
+    assert.equal(sends, 0)
+    assert.equal(await send(), 0)
+    badReceipt = true
+    assert.notEqual(await send(), 0)
+    await writeFile(join(input, 'another.onnx'), 'extra')
+    assert.notEqual(await send(), 0)
+    assert.equal(sends, 2)
+  } finally { await rm(dir, { recursive: true, force: true }) }
 })
 
 test('import preserves paths but stages only the selected project subdirectory', async () => {

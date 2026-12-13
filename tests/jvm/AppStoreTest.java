@@ -79,6 +79,50 @@ public final class AppStoreTest {
         assert !Files.exists(home.resolve("imports"));
     }
 
+    private void modelImports() throws Exception {
+        seed(1);
+        String ticket = java.util.UUID.randomUUID().toString();
+        Path dir = Files.createDirectories(context.getFilesDir().toPath()
+                .resolve("runtime/rootfs/opt/phonehw/.inbox").resolve(ticket));
+        byte[] bytes = "model bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Files.write(dir.resolve("weights.onnx"), bytes);
+        MessageDigest sha = MessageDigest.getInstance("SHA-256");
+        JSONObject file = new JSONObject().put("path", "weights.onnx").put("size", bytes.length)
+                .put("sha256", HexFormat.of().formatHex(sha.digest(bytes)));
+        JSONObject spec = new JSONObject().put("schema", 3).put("minRuntime", 5).put("dataVersion", 1)
+                .put("ui", new JSONObject().put("entry", "index.html"))
+                .put("permissions", new JSONArray().put("model.files")).put("modules", new JSONArray());
+        JSONObject manifest = new JSONObject().put("id", ID).put("version", VERSION).put("model", true)
+                .put("phonehw", spec).put("files", new JSONArray().put(file));
+        Path manifestPath = Files.writeString(dir.resolve(".manifest.json"), manifest.toString());
+        String digest = HexFormat.of().formatHex(sha.digest(Files.readAllBytes(manifestPath)));
+        JSONObject request = new JSONObject().put("ticket", ticket).put("sha256", digest);
+        denied("import", request, "invalid_model_import");
+        denied("import", new JSONObject(request.toString()).put("model", true), "invalid_import_name");
+        JSONObject imported = call("import", request.put("model", true).put("name", "speech"));
+        assert imported.getBoolean("model") && imported.getString("name").equals("speech");
+        AppStore.Release release = new AppStore(context, ID).current();
+        try {
+            assert Files.readString(release.modelResource("models/speech/weights.onnx")).equals("model bytes");
+            assert release.modelResource("models/speech/other.onnx") == null;
+            assert release.modelResource("models/other/weights.onnx") == null;
+            assert release.resource("imports/speech/weights.onnx") == null;
+            assert release.resource("models/speech/weights.onnx") == null;
+            assert call("gc", new JSONObject()).getJSONArray("imports").length() == 0;
+        } finally { release.release(); }
+        JSONObject removed = call("uninstall", new JSONObject().put("expectedRevision", imported.getLong("revision"))
+                .put("version", VERSION).put("confirm", ID));
+        assert call("status", new JSONObject()).getJSONObject("modelLibraries").getString("speech").equals(digest);
+        // Windows requires writable files for cleanup.
+        if (java.io.File.separatorChar == '\\') {
+            Path stored = home.resolve("imports").resolve(digest);
+            assert stored.resolve("weights.onnx").toFile().setWritable(true);
+            assert stored.resolve(".manifest.json").toFile().setWritable(true);
+        }
+        assert call("clearData", new JSONObject().put("expectedRevision", removed.getLong("revision"))
+                .put("confirm", ID)).getBoolean("cleared");
+    }
+
     private void test() throws Exception {
         seed(1);
         assert !call("status", new JSONObject()).getBoolean("archived");
@@ -359,6 +403,7 @@ public final class AppStoreTest {
         try {
             AppStoreTest fixture = new AppStoreTest(root);
             fixture.importBeforeInstall();
+            fixture.modelImports();
             fixture.test();
             fixture.recoverDamagedVersion();
             fixture.interruptedWipe();

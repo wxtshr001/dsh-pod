@@ -10,6 +10,7 @@ import android.system.Os;
 import android.system.OsConstants;
 import android.util.Log;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -168,6 +169,22 @@ final class SensorServer implements AutoCloseable {
         }
     }
 
+    interface Probe<T> {
+        T get() throws Exception;
+    }
+
+    static <T> T probe(JSONArray errors, String code, T fallback, Probe<T> action) {
+        try {
+            return action.get();
+        } catch (Exception | LinkageError ignored) {
+            for (int i = 0; i < errors.length(); i++) {
+                if (code.equals(errors.optString(i))) return fallback;
+            }
+            errors.put(code);
+            return fallback;
+        }
+    }
+
     private void handleRoute(String method, String path, Map<String, String> query, byte[] body,
                              Response response) throws Exception {
         if (pagesOnly && !("POST".equals(method) && "/v1/ui/open".equals(path)))
@@ -178,13 +195,24 @@ final class SensorServer implements AutoCloseable {
                 if (plugins == null) throw new ApiException(403, "plugins_disabled");
                 response.json(plugins.run(query, body));
             }
-            case "GET /v1/capabilities" -> response.json(new JSONObject(sensors.capabilities())
-                    .put("api_version", 1)
-                    .put("plugins_enabled", plugins != null)
-                    .put("device", device.capabilities())
-                    .put("peripherals", peripherals.capabilities())
-                    .put("media", media.capabilities())
-                    .put("compute", compute.capabilities()));
+            case "GET /v1/capabilities" -> {
+                JSONArray errors = new JSONArray();
+                JSONObject result = probe(errors, "phone_sensors_probe_failed",
+                        new JSONObject().put("cameras", new JSONArray()).put("microphone", false),
+                        () -> sensors.capabilities(errors))
+                        .put("api_version", 1)
+                        .put("plugins_enabled", plugins != null)
+                        .put("device", probe(errors, "device_probe_failed", new JSONObject(),
+                                () -> device.capabilities(errors)))
+                        .put("peripherals", probe(errors, "peripherals_probe_failed", new JSONObject(),
+                                () -> peripherals.capabilities(errors)))
+                        .put("media", probe(errors, "media_probe_failed", new JSONObject(),
+                                () -> media.capabilities(errors)))
+                        .put("compute", probe(errors, "compute_probe_failed", new JSONObject(),
+                                () -> compute.capabilities(errors)));
+                if (errors.length() > 0) result.put("probe_errors", errors);
+                response.json(result);
+            }
             case "POST /v1/camera/photo" -> {
                 String facing = query.getOrDefault("facing", "back");
                 if (!facing.equals("front") && !facing.equals("back")) throw new ApiException(400, "invalid_facing");

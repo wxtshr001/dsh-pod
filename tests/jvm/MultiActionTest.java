@@ -147,7 +147,7 @@ public final class MultiActionTest extends PluginRunner {
 
         // A foreground DEX may coexist with native actions, but cannot itself be invoked headlessly.
         spec.getJSONArray("modules").getJSONObject(1).put("mode", "session");
-        spec.getJSONArray("permissions").put("bluetooth").put("camera");
+        spec.getJSONArray("permissions").put("bluetooth").put("camera").put("camera.web").put("microphone.web");
         publish.put("expectedRevision", revision);
         for (boolean withDexAction : new boolean[]{true, false}) {
             if (!withDexAction) spec.getJSONArray("actions").remove(2);
@@ -169,13 +169,38 @@ public final class MultiActionTest extends PluginRunner {
             var caps = current.spec().getJSONArray("capabilities").toList();
             assert caps.contains("dex.session") && caps.contains("bluetooth") && !caps.contains("dex.call");
             assert caps.contains("camera.dex") && !caps.contains("camera");
-            assert AppStore.handle(context, new JSONObject().put("op", "list"), this).getBoolean("dexCamera");
+            assert caps.contains("camera.web") && caps.contains("microphone.web");
+            JSONObject features = AppStore.handle(context, new JSONObject().put("op", "capabilities"), this);
+            assert features.getBoolean("webCamera") && features.getBoolean("webMicrophone");
+            for (String feature : java.util.List.of("assetFetch", "wasm", "modelFiles", "sensorStream", "locationStream", "systemActions"))
+                assert features.getBoolean(feature);
+            assert !features.getBoolean("cameraHardware") && !features.getBoolean("microphoneHardware");
+            assert !features.getBoolean("cameraPermission") && !features.getBoolean("microphonePermission");
+            JSONObject list = AppStore.handle(context, new JSONObject().put("op", "list"), this);
+            for (String key : features.keySet()) assert features.get(key).equals(list.get(key));
         } finally { current.release(); }
     }
 
     public static void main(String[] args) throws Exception {
         Path root = Files.createTempDirectory("phonehw-shared-").toRealPath();
         try {
+            JSONObject features = AppStore.handle(new Context(root.toFile()),
+                    new JSONObject().put("op", "capabilities"), null);
+            assert features.getBoolean("webCamera") && features.getBoolean("webMicrophone");
+            assert !Files.exists(root.resolve("phonehw-apps"));
+            var validate = AppStore.class.getDeclaredMethod("validate", JSONObject.class);
+            validate.setAccessible(true);
+            JSONObject web = new JSONObject().put("schema", 3).put("minRuntime", 5).put("dataVersion", 1)
+                    .put("ui", new JSONObject().put("entry", "index.html")).put("modules", new JSONArray())
+                    .put("permissions", new JSONArray().put("camera.web").put("microphone.web"));
+            validate.invoke(null, web);
+            web.put("minRuntime", 4);
+            try {
+                validate.invoke(null, web);
+                throw new AssertionError("runtime 4 accepted web media");
+            } catch (java.lang.reflect.InvocationTargetException expected) {
+                assert expected.getCause() instanceof SensorServer.ApiException;
+            }
             new MultiActionTest().test(root);
             System.out.println("Multi-action tests passed");
         } finally {

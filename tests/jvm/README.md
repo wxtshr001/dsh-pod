@@ -8,15 +8,17 @@
 New-Item -ItemType Directory -Force build/hub-tests | Out-Null
 & "$env:JAVA_HOME/bin/javac.exe" -encoding UTF-8 -d build/hub-tests tests/jvm/CameraSessionGateTest.java app/src/main/java/io/github/localsensorbridge/CameraSessionGate.java
 & "$env:JAVA_HOME/bin/java.exe" -cp build/hub-tests io.github.localsensorbridge.CameraSessionGateTest
+& "$env:JAVA_HOME/bin/javac.exe" -encoding UTF-8 -d build/hub-tests tests/jvm/WebMediaPolicyTest.java app/src/main/java/io/github/localsensorbridge/WebMediaPolicy.java
+& "$env:JAVA_HOME/bin/java.exe" -ea -cp build/hub-tests io.github.localsensorbridge.WebMediaPolicyTest
 ~~~
 
 ~~~powershell
 $classes = 'build/hub-tests'
 New-Item -ItemType Directory -Force $classes | Out-Null
 $java = 'app/src/main/java/io/github/localsensorbridge'
-& "$env:JAVA_HOME/bin/javac.exe" -encoding UTF-8 -cp $env:JSON_JAR -d $classes tests/jvm/android/content/Context.java tests/jvm/AppStoreTest.java tests/jvm/IrActionTest.java tests/jvm/AppShortcutTest.java tests/jvm/ToolDraftTest.java tests/jvm/LibraryProgressTest.java tests/jvm/MultiActionTest.java tests/jvm/PageFilesTest.java "$java/PageFiles.java" "$java/AppStore.java" "$java/AgentContract.java" "$java/AppShortcut.java" "$java/ToolDraft.java"
+& "$env:JAVA_HOME/bin/javac.exe" -encoding UTF-8 -cp $env:JSON_JAR -d $classes tests/jvm/android/Manifest.java tests/jvm/android/content/pm/PackageManager.java tests/jvm/android/content/Context.java tests/jvm/AppStoreTest.java tests/jvm/IrActionTest.java tests/jvm/AppShortcutTest.java tests/jvm/ToolDraftTest.java tests/jvm/LibraryProgressTest.java tests/jvm/MultiActionTest.java tests/jvm/PageFilesTest.java tests/jvm/ResourceRangeTest.java tests/jvm/PageSystemArgsTest.java "$java/ResourceRange.java" "$java/PageSystemArgs.java" "$java/PageFiles.java" "$java/AppStore.java" "$java/AgentContract.java" "$java/AppShortcut.java" "$java/ToolDraft.java"
 $env:PHONEHW_TEST_CP = "$classes;$env:JSON_JAR"
-foreach ($test in 'AppStoreTest','AppShortcutTest','ToolDraftTest','LibraryProgressTest','MultiActionTest','PageFilesTest') {
+foreach ($test in 'AppStoreTest','AppShortcutTest','ToolDraftTest','LibraryProgressTest','MultiActionTest','PageFilesTest','ResourceRangeTest','PageSystemArgsTest') {
     & "$env:JAVA_HOME/bin/java.exe" -ea -cp $env:PHONEHW_TEST_CP "io.github.localsensorbridge.$test"
 }
 gcc -std=c11 -Wall -Wextra -Werror -DMIDEA_STANDALONE -I ubuntu/native dsh-go/ac-remote/backend.c -o "$classes/encoder.exe"

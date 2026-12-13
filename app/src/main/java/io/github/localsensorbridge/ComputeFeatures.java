@@ -41,12 +41,12 @@ final class ComputeFeatures {
         npuState = state;
     }
 
-    JSONObject capabilities() throws Exception {
+    private JSONObject vulkanStatus() throws Exception {
         PackageManager packageManager = context.getPackageManager();
         JSONObject vulkan = new JSONObject()
                 .put("android_advertised", packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION))
                 .put("android_compute_advertised", packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_COMPUTE))
-                .put("ubuntu_access", "requires_kgsl_mapping_and_turnip")
+                .put("ubuntu_access", "requires_device_specific_driver")
                 .put("ubuntu_runtime_probed", false);
         for (FeatureInfo feature : packageManager.getSystemAvailableFeatures()) {
             if (PackageManager.FEATURE_VULKAN_HARDWARE_VERSION.equals(feature.name)) {
@@ -57,16 +57,28 @@ final class ComputeFeatures {
                 vulkan.put("android_level", feature.version);
             }
         }
-        JSONObject npuStatus = npu == null
-                ? new JSONObject().put("backend", "qnn_htp").put("state", npuState).put("available", false)
-                : npu.status();
+        return vulkan;
+    }
+
+    JSONObject capabilities(JSONArray errors) throws Exception {
+        JSONObject vulkan = SensorServer.probe(errors, "vulkan_probe_failed",
+                new JSONObject().put("ubuntu_runtime_probed", false), this::vulkanStatus);
+        JSONObject unavailable = new JSONObject().put("backend", "qnn_htp")
+                .put("state", npu == null ? npuState : "probe_failed").put("available", false);
+        JSONObject npuStatus = npu == null ? unavailable
+                : SensorServer.probe(errors, "npu_probe_failed", unavailable, npu::status);
         return new JSONObject().put("vulkan", vulkan).put("npu", npuStatus);
     }
 
     boolean handle(String method, String path, Map<String, String> query, byte[] body,
                    SensorServer.Response output) throws Exception {
         switch (method + " " + path) {
-            case "GET /v1/compute/status" -> output.json(capabilities());
+            case "GET /v1/compute/status" -> {
+                JSONArray errors = new JSONArray();
+                JSONObject status = capabilities(errors);
+                if (errors.length() > 0) status.put("probe_errors", errors);
+                output.json(status);
+            }
             case "POST /v1/compute/npu/selftest" -> output.json(requireNpu().selfTest());
             case "GET /v1/compute/npu/models" -> output.json(new JSONObject().put("models", requireNpu().models()));
             case "POST /v1/compute/npu/infer" -> {

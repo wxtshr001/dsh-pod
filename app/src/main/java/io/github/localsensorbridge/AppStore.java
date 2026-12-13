@@ -295,7 +295,8 @@ final class AppStore {
             require(seen.add(permission) && (audio && permission.equals("microphone") ||
                     dexSession && permission.equals("bluetooth") ||
                     multi && (permission.equals("ir.transmit") || runtime >= 5 &&
-                            Set.of("camera","files.pick","haptic").contains(permission))), "unsupported_permission");
+                            Set.of("camera","camera.web","microphone.web","files.pick","haptic", "wasm", "model.files",
+                                    "sensors", "location", "system.actions").contains(permission))), "unsupported_permission");
         }
     }
 
@@ -308,9 +309,19 @@ final class AppStore {
         byte[] raw = Files.readAllBytes(file);
         require(hex(MessageDigest.getInstance("SHA-256").digest(raw)).equals(digest), "manifest_digest_mismatch");
         JSONObject manifest = new JSONObject(new String(raw, StandardCharsets.UTF_8));
+        boolean model = req.optBoolean("model", false);
+        require((!req.has("model") || req.opt("model") instanceof Boolean) &&
+                (!manifest.has("model") || manifest.opt("model") instanceof Boolean) &&
+                manifest.optBoolean("model", false) == model && (!model || library), "invalid_model_import");
         String version = manifest.getString("version");
         require(id.equals(manifest.getString("id")) && version.matches(VERSION), "invalid_package");
         JSONObject spec = manifest.getJSONObject("phonehw");
+        if (model) {
+            JSONArray permissions = spec.getJSONArray("permissions");
+            boolean declared = false;
+            for (int i = 0; i < permissions.length(); i++) declared |= "model.files".equals(permissions.getString(i));
+            require(declared, "invalid_model_import");
+        }
         int format = spec.getInt("dataVersion");
         require(state.optInt("dataVersion", format) == format, "incompatible_data_version");
         validate(spec);
@@ -324,15 +335,19 @@ final class AppStore {
         Path temp = Files.createTempDirectory(home, ".staging-");
         try {
             JSONArray files = manifest.getJSONArray("files");
-            require(files.length() > 0 && files.length() <= 256, "invalid_file_count");
+            require(files.length() > 0 && files.length() <= 256 && (!model || files.length() == 1), "invalid_file_count");
             long total = 0;
             Set<String> names = new HashSet<>();
             for (int i = 0; i < files.length(); i++) {
                 JSONObject asset = files.getJSONObject(i);
                 String key = asset.getString("path");
                 long size = asset.getLong("size");
-                require(valid(key) && names.add(key) && size >= 0 && size <= 32L * MIB &&
-                        (total += size) <= 64L * MIB, "invalid_resource");
+                if (model) require(size > 0 && key.matches("[a-zA-Z0-9_-]{1,64}\\.(onnx|tflite|bin|gguf|task|safetensors|weights|model)"),
+                        "invalid_model_import");
+                long perFile = model ? 512L * MIB : 32L * MIB;
+                long maximum = model ? 512L * MIB : 64L * MIB;
+                require(valid(key) && names.add(key) && size >= 0 && size <= perFile &&
+                        (total += size) <= maximum, "invalid_resource");
                 if (!library) {
                     require(key.startsWith("assets/") || key.matches("index\\.html|ui\\.js|style\\.css|backend\\.(so|dex)"),
                             "invalid_release_file");
@@ -400,7 +415,7 @@ final class AppStore {
             }
             if (!state.has("revision")) state.put("revision", 0L);
             // Imports can precede the first successful install, including on older hosts.
-            if (!state.has("current") && (state.has("library") || state.has("libraries")))
+            if (!state.has("current") && (state.has("library") || state.has("libraries") || state.has("modelLibraries")))
                 state.put("retained", true);
             if (request.has("expectedRevision") &&
                     request.getLong("expectedRevision") != state.getLong("revision"))
@@ -467,7 +482,7 @@ final class AppStore {
                 boolean keepData = !clear && !wipeOnUninstall;
                 if (keepData) {
                     tombstone.put("retained", true).put("dataVersion", state.getInt("dataVersion"));
-                    for (String field : List.of("library", "libraries", "libraryScope"))
+                    for (String field : List.of("library", "libraries", "modelLibraries", "libraryScope"))
                         if (state.has(field)) tombstone.put(field, state.get(field));
                 }
                 commit(tombstone);
@@ -557,8 +572,26 @@ final class AppStore {
         return result;
     }
 
+    private static JSONObject capabilities(Context context) throws JSONException {
+        android.content.pm.PackageManager pm = context.getPackageManager();
+        return new JSONObject().put("runtime", CURRENT_RUNTIME)
+                .put("sensorStream", true).put("locationStream", true).put("systemActions", true)
+                .put("assetFetch", true).put("wasm", true).put("modelFiles", true)
+                .put("dexSession", true).put("dexCamera", true).put("fileExport", true)
+                .put("webCamera", true).put("webMicrophone", true)
+                .put("cameraPermission", context.checkSelfPermission(android.Manifest.permission.CAMERA) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED)
+                .put("microphonePermission", context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED)
+                .put("cameraHardware", pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY))
+                .put("microphoneHardware", pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_MICROPHONE))
+                .put("bluetoothHardware", pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH))
+                .put("irHardware", pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CONSUMER_IR));
+    }
+
     static JSONObject handle(Context context, JSONObject req, PluginRunner runner) throws Exception {
         String op = req.getString("op");
+        if (op.equals("capabilities")) return capabilities(context);
         if (op.equals("list")) {
             JSONArray apps = new JSONArray(), retained = new JSONArray();
             File[] dirs = new File(context.getFilesDir(), "phonehw-apps").listFiles();
@@ -588,8 +621,7 @@ final class AppStore {
                     }
                 }
             }
-            return new JSONObject().put("runtime", CURRENT_RUNTIME).put("apps", apps).put("retained", retained)
-                    .put("dexSession", true).put("dexCamera", true).put("fileExport", true);
+            return capabilities(context).put("apps", apps).put("retained", retained);
         }
         AppStore app = new AppStore(context, req.getString("id"));
         if (op.equals("status")) return app.status(false);
@@ -616,6 +648,7 @@ final class AppStore {
         if (op.equals("import")) {
             String name = req.has("name") ? req.getString("name") : null;
             require(name == null || name.matches("[a-z][a-z0-9-]{0,31}"), "invalid_import_name");
+            require(!req.optBoolean("model", false) || name != null, "invalid_import_name");
             synchronized (app.gate.imports) {
                 synchronized (app.gate) { app.gate.beginOpening(); }
                 try {
@@ -626,7 +659,10 @@ final class AppStore {
                         JSONObject latest = app.snapshot(req);
                         int format = manifest.getJSONObject("phonehw").getInt("dataVersion");
                         require(latest.optInt("dataVersion",format) == format, "incompatible_data_version");
-                        if (name == null) {
+                        if (req.optBoolean("model", false)) {
+                            if (!latest.has("modelLibraries")) latest.put("modelLibraries", new JSONObject());
+                            latest.getJSONObject("modelLibraries").put(name, digest);
+                        } else if (name == null) {
                             latest.put("library", digest);
                             JSONObject scope = latest.optJSONObject("libraryScope");
                             if (scope != null) scope.put("digest", libraryDigest(manifest, scope.getString("file")));
@@ -636,8 +672,10 @@ final class AppStore {
                         }
                         latest.put("dataVersion", format);
                         app.commit(latest);
-                        return new JSONObject().put("imported", true).put("sha256", digest)
+                        JSONObject result = new JSONObject().put("imported", true).put("sha256", digest)
                                 .put("revision",latest.getLong("revision"));
+                        if (req.optBoolean("model", false)) result.put("model", true).put("name", name);
+                        return result;
                     }
                 } finally {
                     synchronized (app.gate) { app.gate.opening--; }
@@ -734,8 +772,10 @@ final class AppStore {
 
     private static void keepImports(JSONObject state, Set<String> kept) throws JSONException {
         kept.add(state.optString("library"));
-        JSONObject named = state.optJSONObject("libraries");
-        if (named != null) for (Iterator<String> it = named.keys(); it.hasNext();) kept.add(named.getString(it.next()));
+        for (String field : List.of("libraries", "modelLibraries")) {
+            JSONObject named = state.optJSONObject(field);
+            if (named != null) for (Iterator<String> it = named.keys(); it.hasNext();) kept.add(named.getString(it.next()));
+        }
     }
 
     // Serialize against incoming snapshots. Remove references atomically before unlinking.
@@ -1263,6 +1303,28 @@ final class AppStore {
             return assets.contains(key) && !key.startsWith("backend.") ? dir.resolve(key) : null;
         }
 
+        Path modelResource(String key) {
+            if (!valid(key) || !key.startsWith("models/")) return null;
+            String[] parts = key.split("/", 3);
+            if (parts.length != 3) return null;
+            JSONObject models = snapshot.optJSONObject("modelLibraries");
+            String digest = models == null ? "" : models.optString(parts[1]);
+            if (!digest.matches("[0-9a-f]{64}")) return null;
+            Path folder = home.resolve("imports").resolve(digest);
+            try {
+                Path manifestFile = source(folder, ".manifest.json");
+                if (Files.size(manifestFile) > 256 * 1024) return null;
+                byte[] raw = Files.readAllBytes(manifestFile);
+                if (!hex(MessageDigest.getInstance("SHA-256").digest(raw)).equals(digest)) return null;
+                JSONObject model = new JSONObject(new String(raw, StandardCharsets.UTF_8));
+                JSONArray files = model.getJSONArray("files");
+                if (!model.optBoolean("model", false) || files.length() != 1 ||
+                        !parts[2].equals(files.getJSONObject(0).getString("path"))) return null;
+                Path modelFile = source(folder, parts[2]);
+                return Files.size(modelFile) == files.getJSONObject(0).getLong("size") ? modelFile : null;
+            } catch (Exception invalid) { return null; }
+        }
+
         private Path dataPath(String key) {
             Path data = home.resolve("data");
             JSONObject scope = snapshot.optJSONObject("libraryScope");
@@ -1315,6 +1377,7 @@ final class AppStore {
                 JSONObject latest = state();
                 if (!version.equals(latest.optString("current")) ||
                         !snapshot.optString("libraries").equals(latest.optString("libraries")) ||
+                        !snapshot.optString("modelLibraries").equals(latest.optString("modelLibraries")) ||
                         !Objects.equals(library == null ? "" : library.getFileName().toString(), latest.optString("library")))
                     return false;
                 Path path = dataPath(key);

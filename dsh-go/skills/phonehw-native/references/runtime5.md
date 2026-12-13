@@ -1,6 +1,20 @@
 # 本机应用和实时预览
 
+## 网页音视频
+
+- 先查 `sh "$S" capabilities`。只有 `host.webCamera` 或 `host.webMicrophone` 明确为 true 才采用对应网页接口。旧版 Runtime 5 不一定支持。用 `sh "$S" new vision 视觉助手 webcamera` 取得仅请求视频的完整示例，模板放在技能的 `assets/webcamera/`。
+- 托管工程采用 schema 3、minRuntime 5 和 `modules: []`。按实际需求声明 `permissions: ["camera.web"]` 或 `["microphone.web"]`，同时采集才声明二者。不要用 `camera` 或 `microphone` 代替，它们分别用于着色器/DEX 和原生音频会话。
+- 先完成 `PhoneHW.ready()`，仅在已发布前台页面的真实点击回调中立即调用 `navigator.mediaDevices.getUserMedia({video:true,audio:false})`。仅需音频时改用 `{video:false,audio:true}`。宿主会提示用户确认，必要时再由 Android 请求系统权限。拒绝后说明原因和可选操作，不循环弹窗、不试图绕过。测试候选页不打开硬件。
+- 把流设到本页静音 video 的 `srcObject`。要识别和叠加，可缩小画面到 canvas、降频分析、只画识别结果。模型和素材须本地可用。滤镜接口不回传像素，不能替代识别。未经明确授权不得保存或转发音视频。
+- 停止、隐藏或离页时调用 `stream.getTracks().forEach(track => track.stop())`，清空 `srcObject` 并取消定时器。若离页后才拿到流，也须立即停止。网页获准采集后，即使已停止轨道，也要退出该页再切到其他相机或麦克风通道。授权后离开前台会关闭采集页。不要假设后台可继续运行。
+
 先运行 `sh "$S" list`，确认宿主 runtime 至少为 5。保留原工程、已有加号入口和应用 ID。新能力用 schema 3、minRuntime 5、dataVersion 1。普通 web、dex、native、session 或 hybrid 不需要为此升版。托管应用按已发布 ID 打开，无需本地 index.mjs。
+
+## 跨设备硬件检查
+
+前台托管页面可先检查 `typeof PhoneHW.hardware === "function"`，再用 `JSON.parse(PhoneHW.hardware("camera"))` 查询本应用已声明的硬件。滤镜预览用 `camera`（后摄），DEX 相机用 `camera.dex`（任意摄像头），网页音视频分别用 `camera.web` 和 `microphone.web`，其他可查项为 `microphone`、`bluetooth`、`ir.transmit` 和 `haptic`。滤镜和 DEX 的相机清单权限仍写 `camera`。
+
+`present: false` 时提示缺少硬件，保留其他功能。`present: true` 仅说明系统报告存在，仍需按原流程点按、授权并处理调用失败。旧宿主没有此方法，或探测返回 `hardware_probe_failed` 时可沿用原调用流程。查询不会启动硬件或获取权限。
 
 ## 独立打开
 

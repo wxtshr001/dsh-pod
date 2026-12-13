@@ -66,22 +66,38 @@ final class DeviceFeatures implements AutoCloseable {
         vibrators = context.getSystemService(VibratorManager.class);
     }
 
-    JSONObject capabilities() throws Exception {
+    JSONObject capabilities(JSONArray errors) throws Exception {
         JSONArray providers = new JSONArray();
         if (location != null) {
             for (String provider : LOCATION_PROVIDERS) {
-                if (location.hasProvider(provider)) providers.put(provider);
+                if (SensorServer.probe(errors, "location_providers_probe_failed", false,
+                        () -> location.hasProvider(provider))) providers.put(provider);
+            }
+        }
+        JSONArray availableSensors = new JSONArray();
+        if (sensors != null) {
+            List<Sensor> found = SensorServer.probe(errors, "device_sensors_probe_failed", List.of(),
+                    () -> sensors.getSensorList(Sensor.TYPE_ALL));
+            if (found != null) for (Sensor sensor : found) {
+                JSONObject description = SensorServer.probe(errors, "device_sensors_probe_failed", null,
+                        () -> sensorDescription(sensor));
+                if (description != null) availableSensors.put(description);
             }
         }
         return new JSONObject()
-                .put("sensors", sensorList())
+                .put("sensors", availableSensors)
                 .put("location", new JSONObject()
                         .put("providers", providers)
-                        .put("enabled", location != null && location.isLocationEnabled())
-                        .put("coarse_permission", permitted(Manifest.permission.ACCESS_COARSE_LOCATION))
-                        .put("fine_permission", permitted(Manifest.permission.ACCESS_FINE_LOCATION)))
-                .put("torch", context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH))
-                .put("vibration", vibrators != null && vibrators.getDefaultVibrator().hasVibrator())
+                        .put("enabled", location != null && SensorServer.probe(errors,
+                                "location_enabled_probe_failed", false, location::isLocationEnabled))
+                        .put("coarse_permission", SensorServer.probe(errors, "location_permission_probe_failed", false,
+                                () -> permitted(Manifest.permission.ACCESS_COARSE_LOCATION)))
+                        .put("fine_permission", SensorServer.probe(errors, "location_permission_probe_failed", false,
+                                () -> permitted(Manifest.permission.ACCESS_FINE_LOCATION))))
+                .put("torch", SensorServer.probe(errors, "torch_probe_failed", false,
+                        () -> context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)))
+                .put("vibration", vibrators != null && SensorServer.probe(errors, "vibration_probe_failed", false,
+                        () -> vibrators.getDefaultVibrator().hasVibrator()))
                 .put("device_status", true);
     }
 

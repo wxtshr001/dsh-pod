@@ -7,6 +7,8 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.os.VibratorManager;
+import android.content.pm.PackageManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.RectF;
@@ -44,7 +46,8 @@ public final class PluginPage extends Activity {
         volatile boolean routeAccepted;
         volatile boolean expired;
         volatile PluginPage activity;
-        boolean ir, nativeCall, session, microphone, camera, filesPick, haptic, dexSession, bluetooth, dexCamera;
+        boolean ir, nativeCall, session, microphone, camera, webCamera, webMicrophone, filesPick, haptic, dexSession, bluetooth, dexCamera, wasm, modelFiles;
+        boolean sensors, location, systemActions;
         DexRunner dex;
         PluginRunner runner;
         byte[] library;
@@ -67,13 +70,21 @@ public final class PluginPage extends Activity {
             for (int i = 0; i < caps.length(); i++) {
                 switch (caps.getString(i)) {
                     case "ir.transmit" -> ir = true;
-                    case "camera", "camera.dex", "files.pick", "haptic", "bluetooth" -> {
+                    case "camera", "camera.dex", "camera.web", "microphone.web", "files.pick", "haptic", "bluetooth", "wasm", "model.files",
+                            "sensors", "location", "system.actions" -> {
                         if (release == null) throw new ApiException(403, "managed_page_required");
                         dexCamera |= "camera.dex".equals(caps.getString(i));
                         bluetooth |= "bluetooth".equals(caps.getString(i));
                         camera |= "camera".equals(caps.getString(i));
+                        webCamera |= "camera.web".equals(caps.getString(i));
+                        webMicrophone |= "microphone.web".equals(caps.getString(i));
                         filesPick |= "files.pick".equals(caps.getString(i));
                         haptic |= "haptic".equals(caps.getString(i));
+                        sensors |= "sensors".equals(caps.getString(i));
+                        location |= "location".equals(caps.getString(i));
+                        systemActions |= "system.actions".equals(caps.getString(i));
+                        wasm |= "wasm".equals(caps.getString(i));
+                        modelFiles |= "model.files".equals(caps.getString(i));
                     }
                     case "native.call" -> nativeCall = true;
                     case "native.session" -> {
@@ -178,6 +189,13 @@ public final class PluginPage extends Activity {
     static volatile boolean showing;
     private static volatile WeakReference<PluginPage> foreground = new WeakReference<>(null);
     private WebView web;
+    private PageStreams streams;
+    private PageSystem system;
+    // WebView does not report when every track has stopped; reserve until this page closes.
+    private PermissionRequest webMediaRequest;
+    private AlertDialog webMediaDialog;
+    private boolean webPermissionPending, webPermissionResultReady, webMediaGranted, webCameraLocked, webMicrophoneLocked;
+    private static final int WEB_MEDIA_REQUEST = 76;
     private FrameLayout root;
     private CameraPreview preview;
     private long started;
@@ -234,7 +252,7 @@ public final class PluginPage extends Activity {
     }
 
     private synchronized void sendSession() {
-        if (latest == null || isDestroyed() || isFinishing()) {
+        if (latest == null || web == null || isDestroyed() || isFinishing()) {
             sending = false;
             return;
         }
@@ -394,8 +412,19 @@ public final class PluginPage extends Activity {
         settings.setAllowContentAccess(false);
         settings.setBlockNetworkLoads(true);
         settings.setJavaScriptEnabled(true);
+        if (page.webCamera || page.webMicrophone) settings.setMediaPlaybackRequiresUserGesture(false);
+        if (page.sensors || page.location)
+            streams = new PageStreams(this, this::authorizedPage, json -> notifyPage("Stream", json));
+        if (page.systemActions)
+            system = new PageSystem(this, this::authorizedPage, json -> notifyPage("System", json));
         web.addJavascriptInterface(new Port(), "PhoneHW");
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                requestWebMedia(request);
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (request == webMediaRequest) cancelWebMedia(false);
+            }
             @Override public boolean onConsoleMessage(ConsoleMessage m) {
                 if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
                     record("console " + m.lineNumber() + " " + m.message());
@@ -403,6 +432,10 @@ public final class PluginPage extends Activity {
             }
         });
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                if (streams != null) streams.stopAll();
+                if (system != null) system.pause();
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 return true;
             }
@@ -413,9 +446,11 @@ public final class PluginPage extends Activity {
                         204, "No Content", Map.of(), new ByteArrayInputStream(new byte[0]));
                 byte[] bytes = page.files.get(key);
                 InputStream stream = bytes == null ? null : new ByteArrayInputStream(bytes);
+                Path file = null;
                 if (key.equals(PageBootstrap.FILE)) stream = new ByteArrayInputStream(PageBootstrap.SCRIPT);
                 else if (page.release != null) {
-                    Path file = page.release.resource(key);
+                    file = key.startsWith("models/") ?
+                            (page.modelFiles ? page.release.modelResource(key) : null) : page.release.resource(key);
                     if (file != null) {
                         try { stream = Files.newInputStream(file); }
                         catch (IOException ignored) { /* report 404 */ }
@@ -432,13 +467,45 @@ public final class PluginPage extends Activity {
                 }
                 String mime = key.endsWith(".js") ? "text/javascript" :
                         key.endsWith(".css") ? "text/css" : key.endsWith(".html") ? "text/html" :
+                        key.endsWith(".wasm") ? "application/wasm" :
                         key.endsWith(".png") ? "image/png" : key.endsWith(".webp") ? "image/webp" :
                         key.endsWith(".jpg") || key.endsWith(".jpeg") ? "image/jpeg" : "application/octet-stream";
-                boolean imported = key.startsWith("library/") || key.startsWith("imports/") || key.startsWith("files/");
+                boolean imported = key.startsWith("library/") || key.startsWith("imports/") || key.startsWith("files/") || key.startsWith("models/");
                 if (imported && !mime.startsWith("image/")) mime = "application/octet-stream";
-                Map<String, String> headers = Map.of("Cache-Control", "no-store",
-                        "Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-src 'none'",
-                        "X-Content-Type-Options", "nosniff");
+                Map<String, String> headers = new HashMap<>();
+                headers.put("Cache-Control", "no-store");
+                headers.put("Content-Security-Policy", "default-src 'none'; script-src 'self'" +
+                        (page.wasm ? " 'wasm-unsafe-eval'" : "") +
+                        (page.release == null ? "" : "; connect-src 'self'") +
+                        "; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-src 'none'");
+                headers.put("X-Content-Type-Options", "nosniff");
+                String range = null;
+                for (Map.Entry<String, String> h : req.getRequestHeaders().entrySet())
+                    if (h.getKey().equalsIgnoreCase("Range")) range = h.getValue();
+                if (file != null && stream != null && !key.equals("index.html")) {
+                    try {
+                        long size = Files.size(file);
+                        headers.put("Accept-Ranges", "bytes");
+                        if (range != null) {
+                            ResourceRange selected = ResourceRange.parse(range, size);
+                            stream.close();
+                            if (selected == null) {
+                                headers.put("Content-Range", "bytes */" + size);
+                                return new WebResourceResponse("application/octet-stream", null, 416,
+                                        "Range Not Satisfiable", headers, new ByteArrayInputStream(new byte[0]));
+                            }
+                            stream = selected.open(file);
+                            headers.put("Content-Range", "bytes " + selected.start + "-" + selected.end + "/" + size);
+                            headers.put("Content-Length", Long.toString(selected.length()));
+                            return new WebResourceResponse(mime, mime.startsWith("text/") ? "UTF-8" : null,
+                                    206, "Partial Content", headers, stream);
+                        }
+                        headers.put("Content-Length", Long.toString(size));
+                    } catch (IOException failure) {
+                        try { stream.close(); } catch (IOException ignored) { }
+                        stream = null;
+                    }
+                }
                 return new WebResourceResponse(mime, mime.startsWith("text/") ? "UTF-8" : null,
                         stream == null ? 404 : 200, stream == null ? "Missing" : "OK", headers,
                         stream == null ? new ByteArrayInputStream(new byte[0]) : stream);
@@ -509,21 +576,53 @@ public final class PluginPage extends Activity {
             web.onResume();
             web.evaluateJavascript("window.__phonehwVisibility?.(false)", null);
         }
+        if (webPermissionResultReady) completeWebMedia();
     }
     @Override protected void onPause() {
         if (foreground.get() == this) foreground.clear();
         active = false;
+        if (streams != null) streams.stopAll();
+        if (system != null) system.pause();
         if (desktopPending) failDesktop("launch_cancelled");
         stopSession();
         stopCamera();
         gesture.set(-1);
+        if (!webPermissionPending) cancelWebMedia(true);
         if (web != null) {
             web.evaluateJavascript("window.__phonehwVisibility?.(true)", null);
             web.onPause();
+            if (webMediaGranted && !webPermissionPending) closeWebMediaPage();
         }
         super.onPause();
     }
+    @Override protected void onStop() {
+        super.onStop();
+        // A system permission dialog can pause the activity without stopping it.
+        if (webMediaGranted) closeWebMediaPage();
+        else cancelWebMedia(true);
+    }
+
+    private void closePageServices() {
+        if (streams != null) streams.close();
+        if (system != null) system.close();
+    }
+
+    private void closeWebMediaPage() {
+        closePageServices();
+        cancelWebMedia(true);
+        if (web != null) {
+            // Destroying the renderer ends even tracks that the page did not stop itself.
+            root.removeView(web);
+            web.removeJavascriptInterface("PhoneHW");
+            web.destroy();
+            web = null;
+        }
+        releaseWebMediaLocks();
+        finish();
+    }
     @Override protected void onDestroy() {
+        closePageServices();
+        cancelWebMedia(true);
         stopSession();
         stopCamera();
         if (currentCall != null) currentCall.cancel();
@@ -534,7 +633,9 @@ public final class PluginPage extends Activity {
         if (web != null) {
             web.removeJavascriptInterface("PhoneHW");
             web.destroy();
+            web = null;
         }
+        releaseWebMediaLocks();
         if (page != null && page.release != null) page.release.release();
         showing = foreground.get() != null;
         super.onDestroy();
@@ -603,6 +704,119 @@ public final class PluginPage extends Activity {
                 }).show();
     }
 
+    private void requestWebMedia(PermissionRequest request) {
+        String[] resources = request.getResources();
+        String requestedOrigin = request.getOrigin() == null ? null : request.getOrigin().toString();
+        if (page.release == null || !authorizedPage() || web == null ||
+                !(origin + "index.html").equals(web.getUrl()) || webMediaRequest != null ||
+                webPermissionPending ||
+                !WebMediaPolicy.allowed(origin.substring(0, origin.length() - 1), requestedOrigin,
+                        resources, page.webCamera, page.webMicrophone) || !tapped()) {
+            request.deny();
+            return;
+        }
+        webMediaRequest = request;
+        boolean video = Arrays.asList(resources).contains(WebMediaPolicy.VIDEO);
+        boolean audio = Arrays.asList(resources).contains(WebMediaPolicy.AUDIO);
+        String title = page.release.manifest.optJSONObject("phonehw").optString("title", page.appId);
+        String devices = video && audio ? "相机和麦克风" : video ? "相机" : "麦克风";
+        webMediaDialog = new AlertDialog.Builder(this).setTitle("允许使用" + devices + "？")
+                .setMessage(title + " 请求使用" + devices + "。仅在此页面打开期间允许，离开页面后停止。")
+                .setNegativeButton("拒绝", (dialog, which) -> cancelWebMedia(true))
+                .setPositiveButton("允许", (dialog, which) -> {
+                    webMediaDialog = null;
+                    if (webMediaRequest != request || !authorizedPage()) { cancelWebMedia(true); return; }
+                    ArrayList<String> missing = new ArrayList<>();
+                    if (video && !cameraGranted()) missing.add(android.Manifest.permission.CAMERA);
+                    if (audio && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+                            android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        missing.add(android.Manifest.permission.RECORD_AUDIO);
+                    if (missing.isEmpty()) completeWebMedia();
+                    else try {
+                        webPermissionPending = true;
+                        requestPermissions(missing.toArray(new String[0]), WEB_MEDIA_REQUEST);
+                    } catch (RuntimeException failure) {
+                        webPermissionPending = false;
+                        cancelWebMedia(true);
+                    }
+                }).setOnCancelListener(dialog -> cancelWebMedia(true)).show();
+    }
+
+    private void completeWebMedia() {
+        webPermissionResultReady = false;
+        PermissionRequest request = webMediaRequest;
+        if (request == null) return;
+        String[] resources = request.getResources();
+        boolean video = Arrays.asList(resources).contains(WebMediaPolicy.VIDEO);
+        boolean audio = Arrays.asList(resources).contains(WebMediaPolicy.AUDIO);
+        if (!authorizedPage() || isFinishing() || isDestroyed() || web == null ||
+                !(origin + "index.html").equals(web.getUrl()) ||
+                video && !cameraGranted() || audio && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            cancelWebMedia(true);
+            return;
+        }
+        boolean acquireCamera = video && !webCameraLocked;
+        boolean acquireMicrophone = audio && !webMicrophoneLocked;
+        if (acquireCamera) {
+            if (MediaFeatures.CAMERA_LOCK.isHeldByCurrentThread() || !MediaFeatures.CAMERA_LOCK.tryLock()) {
+                cancelWebMedia(true);
+                Toast.makeText(this, "相机正在使用中", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            webCameraLocked = true;
+        }
+        if (acquireMicrophone) {
+            if (MediaFeatures.MICROPHONE_LOCK.isHeldByCurrentThread() || !MediaFeatures.MICROPHONE_LOCK.tryLock()) {
+                if (acquireCamera) releaseWebCamera();
+                cancelWebMedia(true);
+                Toast.makeText(this, "麦克风正在使用中", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            webMicrophoneLocked = true;
+        }
+        webMediaRequest = null;
+        try {
+            request.grant(resources);
+            webMediaGranted = true;
+        }
+        catch (RuntimeException failure) {
+            if (acquireMicrophone) releaseWebMicrophone();
+            if (acquireCamera) releaseWebCamera();
+        }
+    }
+
+    private void cancelWebMedia(boolean deny) {
+        PermissionRequest request = webMediaRequest;
+        webMediaRequest = null;
+        webPermissionResultReady = false;
+        if (webMediaDialog != null) {
+            AlertDialog dialog = webMediaDialog;
+            webMediaDialog = null;
+            dialog.dismiss();
+        }
+        if (deny && request != null) request.deny();
+    }
+
+    private void releaseWebMediaLocks() {
+        releaseWebMicrophone();
+        releaseWebCamera();
+    }
+
+    private void releaseWebMicrophone() {
+        if (webMicrophoneLocked) {
+            webMicrophoneLocked = false;
+            MediaFeatures.MICROPHONE_LOCK.unlock();
+        }
+    }
+
+    private void releaseWebCamera() {
+        if (webCameraLocked) {
+            webCameraLocked = false;
+            MediaFeatures.CAMERA_LOCK.unlock();
+        }
+    }
+
     private static final int DEX_CAMERA_REQUEST = 75;
 
     private boolean cameraGranted() {
@@ -618,6 +832,12 @@ public final class PluginPage extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
+        if (streams != null) streams.permissionResult(code);
+        if (code == WEB_MEDIA_REQUEST) {
+            webPermissionPending = false;
+            webPermissionResultReady = true;
+            if (active) completeWebMedia();
+        }
         if (code == DEX_CAMERA_REQUEST) cameraPermissionResult(cameraGranted() ? null : "camera_denied");
         bluetoothAccess.result(this, code);
     }
@@ -665,7 +885,87 @@ public final class PluginPage extends Activity {
         },"phonehw-document").start();
     }
 
+    private Vibrator pageVibrator() {
+        VibratorManager manager = getSystemService(VibratorManager.class);
+        return manager == null ? null : manager.getDefaultVibrator();
+    }
+
     private final class Port {
+        // Only expose hardware hints for this managed page's declared capabilities.
+        @JavascriptInterface public String hardware(String capability) {
+            if (page.release == null || capability == null) return DENIED;
+            if (!authorizedPage()) return "{\"error\":\"inactive\"}";
+            try {
+                PackageManager pm = getPackageManager();
+                boolean present;
+                switch (capability) {
+                    case "camera" -> {
+                        if (!page.camera) return DENIED;
+                        present = pm.hasSystemFeature(PackageManager.FEATURE_CAMERA);
+                    }
+                    case "camera.web" -> {
+                        if (!page.webCamera) return DENIED;
+                        present = pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
+                    }
+                    case "microphone.web" -> {
+                        if (!page.webMicrophone) return DENIED;
+                        present = pm.hasSystemFeature(PackageManager.FEATURE_MICROPHONE);
+                    }
+                    case "camera.dex" -> {
+                        if (!page.dexCamera) return DENIED;
+                        present = pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
+                    }
+                    case "microphone" -> {
+                        if (!page.microphone) return DENIED;
+                        present = pm.hasSystemFeature(PackageManager.FEATURE_MICROPHONE);
+                    }
+                    case "bluetooth" -> {
+                        if (!page.bluetooth) return DENIED;
+                        present = pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)
+                                || pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE);
+                    }
+                    case "ir.transmit" -> {
+                        if (!page.ir) return DENIED;
+                        android.hardware.ConsumerIrManager ir = getSystemService(android.hardware.ConsumerIrManager.class);
+                        present = ir != null && ir.hasIrEmitter();
+                    }
+                    case "haptic" -> {
+                        if (!page.haptic) return DENIED;
+                        Vibrator vibrator = pageVibrator();
+                        present = vibrator != null && vibrator.hasVibrator();
+                    }
+                    default -> { return DENIED; }
+                }
+                return present ? "{\"present\":true}" : "{\"present\":false}";
+            } catch (RuntimeException | LinkageError error) {
+                return "{\"error\":\"hardware_probe_failed\"}";
+            }
+        }
+        @JavascriptInterface public String stream(String action, String payload) {
+            String type = PageStreams.type(payload);
+            if (type == null || !("start".equals(action) || "stop".equals(action))) return INVALID;
+            if (streams == null || page.release == null || !authorizedPage() ||
+                    ("location".equals(type) ? !page.location : !page.sensors)) return DENIED;
+            if ("start".equals(action) && !tapped()) return TAP;
+            return streams.control(action, payload);
+        }
+
+        @JavascriptInterface public String system(String action, String payload, String requestId) {
+            if (system == null || !page.systemActions || page.release == null || !authorizedPage()) return DENIED;
+            if (action == null || action.length() > 32 || payload == null || payload.length() > 8192 ||
+                    requestId == null || !requestId.matches("[a-zA-Z0-9_-]{1,64}")) return INVALID;
+            if (!tapped()) return TAP;
+            runOnUiThread(() -> {
+                if (!authorizedPage() || isFinishing() || isDestroyed()) return;
+                JSONObject result = system.call(action, payload, page.release);
+                try {
+                    notifyPage("System", new JSONObject().put("requestId", requestId)
+                            .put("action", action).put("result", result).toString());
+                } catch (org.json.JSONException invalid) { record("system_result_failed"); }
+            });
+            return ACCEPTED;
+        }
+
         @JavascriptInterface public String requestCamera() {
             if (!page.dexCamera) return DENIED;
             if (!tapped()) return TAP;
@@ -753,10 +1053,16 @@ public final class PluginPage extends Activity {
             if (!page.haptic) return DENIED;
             if (!tapped()) return TAP;
             if (ms < 1 || ms > 200) return INVALID;
-            Vibrator vibrator = getSystemService(android.os.VibratorManager.class).getDefaultVibrator();
-            if (!vibrator.hasVibrator()) return "{\"error\":\"vibrator_unavailable\"}";
-            vibrator.vibrate(VibrationEffect.createOneShot(ms,VibrationEffect.DEFAULT_AMPLITUDE));
-            return ACCEPTED;
+            try {
+                Vibrator vibrator = pageVibrator();
+                if (vibrator == null || !vibrator.hasVibrator()) return "{\"error\":\"vibrator_unavailable\"}";
+                vibrator.vibrate(VibrationEffect.createOneShot(ms,VibrationEffect.DEFAULT_AMPLITUDE));
+                return ACCEPTED;
+            } catch (SecurityException denied) {
+                return DENIED;
+            } catch (RuntimeException unavailable) {
+                return "{\"error\":\"vibrator_unavailable\"}";
+            }
         }
 
         @JavascriptInterface public String camera(String action, String payload) {
@@ -820,7 +1126,7 @@ public final class PluginPage extends Activity {
             if (standalone) android.util.Log.i("PhoneHwPage", "ready " + page.appId + " " +
                     (SystemClock.elapsedRealtime() - started) + "ms");
             runOnUiThread(() -> {
-                if (isDestroyed() || isFinishing() || page.expired) return;
+                if (web == null || isDestroyed() || isFinishing() || page.expired) return;
                 web.postVisualStateCallback(1, new WebView.VisualStateCallback() {
                     @Override public void onComplete(long id) {
                         if (isDestroyed() || isFinishing() || page.expired || !active) return;
@@ -933,7 +1239,7 @@ public final class PluginPage extends Activity {
         }
 
         private void deliver(String id, String result) {
-            if (!isDestroyed() && !isFinishing()) {
+            if (web != null && !isDestroyed() && !isFinishing()) {
                 web.evaluateJavascript("window.onPhoneHWResult(" + JSONObject.quote(id)
                         + "," + result + ")", null);
             }

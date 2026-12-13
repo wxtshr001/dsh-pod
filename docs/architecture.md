@@ -63,6 +63,12 @@ flowchart TB
 | **PhoneHW 宿主** | 版本存储、试运行门禁、逐项授权、原生入口与硬件生命周期 | 不内嵌 PDF/BLE/空调等具体业务代码 |
 | **AI 生成的应用** | 业务规则、算法、界面以及可选的 AI 动作与路由声明 | 业务知识随版本交付，不污染全局 Skill |
 
+### 开发依赖与离线运行
+
+开发期由手机 Ubuntu 获取[项目依赖](../dsh-go/skills/phonehw-native/references/dependencies.md)，按固定摘要缓存模型和二进制资源。发布时应用代码仍受单文件 32 MiB、整包 64 MiB 限制。通过 `import-model` 导入的权重有独立快照，每次只接受一个不超过 512 MiB 的模型。新绑定在重开页面后生效，更新同名模型与回滚代码相互独立。
+
+激活后的前台页面使用 `sensors`、`location`、`system.actions` 和各自的真实点按调用订阅或系统动作。网页音视频走 `camera.web`、`microphone.web`。托管资源可同源读取，`wasm` 单独启用 WebAssembly 编译，`model.files` 允许读取该应用的模型快照。新接口需查能力标记，仅凭 Runtime 5 版本号无法确定是否支持。
+
 ### PhoneHW 三层能力边界
 
 开发和调试时需明确区分三类能力入口，避免把完整硬件桥接接口和托管页面默认权限混为一谈：
@@ -70,7 +76,7 @@ flowchart TB
 | 能力面 | 通道与执行环境 | 可用能力 | 生命周期与前提 |
 | --- | --- | --- | --- |
 | **Runtime 5 托管应用边界** | `PageHost` / `PluginPage` / `DexService` / `libphonehw_runner` | 离线 WebView、SAF 文件选入与另存为（`pickFile` / `saveFile` / `requestFile`）、触感、单次/前台 `DexSession`（受系统权限和设备支持限制的 Android 公开 API，含 `bluetooth` 与 `dexCamera`）、单次/音频 `NativeSession`（NDK / Vulkan / 16 kHz PCM）、红外发射（`native.ir`）、Camera2 GLSL 滤镜预览 | 脱离 Ubuntu 独立运行；硬件与动作需前台点按或逐项授权，离页自动回收前台会话 |
-| **PhoneHW 0.3（PHW3 底层桥接）** | `SensorServer` + 抽象 Unix Socket + `SCM_RIGHTS` 共享内存（支持 DMA-BUF） | 41 项传感器、GPS、拍照/录像/原始 I420 帧、麦克风、录屏、编解码器、BLE、NFC、USB Host、红外、Wi-Fi RTT、电量/温控/网络、GPU/NPU 状态及原生插件单次调用（详见 [phonehw-bridge.md](phonehw-bridge.md)） | 需在「手机传感器桥接」手动启动服务并配置本次会话令牌，面向手机 Ubuntu 的 CLI / Python / C 客户端 |
+| **PhoneHW 0.3（PHW3 底层桥接）** | `SensorServer` + 抽象 Unix Socket + `SCM_RIGHTS` 共享内存（支持 DMA-BUF） | 设备实际提供的传感器、GPS、拍照/录像/原始 I420 帧、麦克风、录屏、编解码器、BLE、NFC、USB Host、红外、Wi-Fi RTT、电量/温控/网络、GPU/NPU 状态及原生插件单次调用（详见 [phonehw-bridge.md](phonehw-bridge.md)） | 需在「手机传感器桥接」手动启动服务并配置本次会话令牌，面向手机 Ubuntu 的 CLI / Python / C 客户端 |
 | **上游 DSH 与手机 Ubuntu 生态** | DSH 引擎 + tawcroot Ubuntu | 屏幕操控、通知、剪贴板、日历、应用启动，以及 Python / Node / Git 及按构建配置提供的 Clang / JDK | 仅在开启 DSH 引擎 / Ubuntu 环境时可用 |
 
 ---

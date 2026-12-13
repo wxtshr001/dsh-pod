@@ -38,7 +38,7 @@ static uint32_t find_memory_type(VkPhysicalDevice physical, uint32_t type_bits, 
     return visible;
 }
 
-static bool select_adreno_device(VkInstance instance, VkPhysicalDevice *physical,
+static bool select_compute_device(VkInstance instance, VkPhysicalDevice *physical,
                                 uint32_t *queue_family, char *device_name,
                                 size_t device_name_size) {
     uint32_t count = 0;
@@ -55,18 +55,11 @@ static bool select_adreno_device(VkInstance instance, VkPhysicalDevice *physical
 
     bool found = false;
     for (uint32_t i = 0; i < count && !found; ++i) {
-        VkPhysicalDeviceDriverProperties driver = {
-            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
-        };
-        VkPhysicalDeviceProperties2 properties = {
-            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
-            .pNext = &driver,
-        };
-        vkGetPhysicalDeviceProperties2(devices[i], &properties);
-        const VkPhysicalDeviceProperties *props = &properties.properties;
-        if (props->vendorID != 0x5143 ||
-            driver.driverID != VK_DRIVER_ID_QUALCOMM_PROPRIETARY ||
-            props->deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU)
+        VkPhysicalDeviceProperties props;
+        vkGetPhysicalDeviceProperties(devices[i], &props);
+        // The embedded shader uses SPIR-V 1.5, core in Vulkan 1.2.
+        if (props.apiVersion < VK_API_VERSION_1_2 ||
+            props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU)
             continue;
 
         uint32_t queue_count = 0;
@@ -82,7 +75,7 @@ static bool select_adreno_device(VkInstance instance, VkPhysicalDevice *physical
             if (queues[q].queueCount && (queues[q].queueFlags & VK_QUEUE_COMPUTE_BIT)) {
                 *physical = devices[i];
                 *queue_family = q;
-                snprintf(device_name, device_name_size, "%s", props->deviceName);
+                snprintf(device_name, device_name_size, "%s", props.deviceName);
                 found = true;
                 break;
             }
@@ -137,9 +130,9 @@ int phonehw_call(const PhoneHost *host, const char *input, char *output, unsigne
     VkPhysicalDevice physical = VK_NULL_HANDLE;
     uint32_t queue_family = UINT32_MAX;
     char device_name[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE] = {0};
-    if (!select_adreno_device(instance, &physical, &queue_family, device_name,
+    if (!select_compute_device(instance, &physical, &queue_family, device_name,
                               sizeof(device_name))) {
-        snprintf(message, sizeof(message), "gpu: no Qualcomm Adreno Vulkan compute queue");
+        snprintf(message, sizeof(message), "gpu: no non-CPU Vulkan 1.2 compute queue");
         goto cleanup;
     }
 

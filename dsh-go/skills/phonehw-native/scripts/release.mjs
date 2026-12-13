@@ -12,6 +12,7 @@ const INBOX_ROOT = '/opt/phonehw/.inbox'
 const PAGE_COMMAND = '/opt/phonehw/page'
 const CHUNK_BYTES = 64 * 1024
 const FILE_LIMIT = 32 * 1024 * 1024
+const MODEL_LIMIT = 512 * 1024 * 1024
 const TOTAL_LIMIT = 64 * 1024 * 1024
 const DEX_LIMIT = 96 * 1024
 const SO_LIMIT = 8 * 1024 * 1024
@@ -133,7 +134,8 @@ export function validateSchema3(spec) {
   }
   const allowedPermissions = new Set(['ir.transmit'])
   if (spec.minRuntime >= 5) {
-    for (const permission of ['camera', 'files.pick', 'haptic']) allowedPermissions.add(permission)
+    for (const permission of ['camera', 'camera.web', 'microphone.web', 'files.pick', 'haptic',
+      'wasm', 'model.files', 'sensors', 'location', 'system.actions']) allowedPermissions.add(permission)
   }
   if (nativeSessionAvailable) allowedPermissions.add('microphone')
   if (dexSessionAvailable) allowedPermissions.add('bluetooth')
@@ -242,7 +244,7 @@ async function collectPublishFiles(projectDir, phonehw) {
   return sortFiles(files)
 }
 
-async function collectImportFiles(projectDir, importDir) {
+async function collectImportFiles(projectDir, importDir, model) {
   const sourceRoot = resolve(projectDir, importDir)
   const projectRoot = resolve(projectDir)
   const relativeProject = relative(projectRoot, sourceRoot)
@@ -254,7 +256,18 @@ async function collectImportFiles(projectDir, importDir) {
     if (!(await lstat(parent)).isDirectory()) invalid()
   }
   const files = []
-  await walkDirectory(sourceRoot, '', files)
+  if (model) {
+    const entries = await readdir(sourceRoot, { withFileTypes: true })
+    const entry = entries[0]
+    if (entries.length !== 1 || !entry.isFile() || !safeSegment(entry.name) ||
+        !/^[a-zA-Z0-9_-]{1,64}\.(onnx|tflite|bin|gguf|task|safetensors|weights|model)$/.test(entry.name)) invalid()
+    const source = join(sourceRoot, entry.name)
+    const stat = await lstat(source)
+    if (!stat.isFile() || !stat.size || stat.size > MODEL_LIMIT) invalid()
+    files.push({ path: entry.name, source, scannedSize: stat.size })
+  } else {
+    await walkDirectory(sourceRoot, '', files)
+  }
   return sortFiles(files)
 }
 
@@ -304,14 +317,17 @@ async function hashFile(file, destination) {
 }
 
 async function buildManifest(project, files, ticketDir) {
-  checkTotals(files)
+  if (project.model) {
+    if (files.length !== 1 || !files[0].scannedSize || files[0].scannedSize > MODEL_LIMIT) invalid()
+  } else checkTotals(files)
   const manifestFiles = []
   for (const file of files) {
     const destination = ticketDir && join(ticketDir, file.path)
     if (destination) await mkdir(join(destination, '..'), { recursive: true })
     manifestFiles.push(await hashFile(file, destination))
   }
-  return { id: project.id, version: project.version, phonehw: project.phonehw, files: manifestFiles }
+  return { id: project.id, version: project.version, phonehw: project.phonehw, files: manifestFiles,
+    ...(project.model ? { model: true } : {}) }
 }
 
 function manifestBytes(manifest) {
@@ -434,13 +450,13 @@ function isHostTimeoutError(error) {
     /^status=-1 (?:Connection timed out|Operation timed out)\s*$/.test(error?.stderr ?? '')
 }
 
-export async function requestPage(input) {
+export async function requestPage(input, timeout = 120000) {
   try {
     const { stdout } = await execFile(PAGE_COMMAND, [
       'request', 'POST', '/v1/ui/open', '--input-json', input,
     ], {
       env: { PATH: '/usr/bin:/bin', LD_LIBRARY_PATH: '/opt/phonehw', PHONEHW_TOKEN_FILE: '/.phonehw-page-token' },
-      timeout: 120000,
+      timeout,
       maxBuffer: 1024 * 1024,
     })
     return stdout
@@ -568,13 +584,13 @@ export async function runCli(argv = process.argv.slice(2), dependencies = {}) {
       explicitId = args[1]
       args = args.slice(2)
     }
-    if ((['publish', 'import', 'rollback'].includes(command) || lifecycle || command === 'gc' && args[0] === '--apply') &&
+    if ((['publish', 'import', 'import-model', 'rollback'].includes(command) || lifecycle || command === 'gc' && args[0] === '--apply') &&
         process.env.PHONEHW_EXPECTED_REVISION !== undefined) {
       const expected = process.env.PHONEHW_EXPECTED_REVISION
       if (!/^(0|[1-9][0-9]*)$/.test(expected) || !Number.isSafeInteger(Number(expected))) invalid()
       guard.expectedRevision = Number(expected)
     }
-    if (!['check', 'publish', 'import', 'rollback', 'status', 'open', 'list', 'logs', 'inspect', 'diagnose', 'screenshot', 'gc', 'action', 'archive', 'restore', 'uninstall', 'clear-data'].includes(command)) invalid()
+    if (!['check', 'publish', 'import', 'import-model', 'rollback', 'status', 'open', 'list', 'logs', 'inspect', 'diagnose', 'screenshot', 'gc', 'action', 'archive', 'restore', 'uninstall', 'clear-data'].includes(command)) invalid()
     if (command === 'list') {
       if (args.length !== 0) invalid()
       const responseText = await request(JSON.stringify({ op: 'list' }))
@@ -622,19 +638,28 @@ export async function runCli(argv = process.argv.slice(2), dependencies = {}) {
       return 0
     }
 
-    if (command === 'import') {
+    if (command === 'import' || command === 'import-model') {
+      const model = command === 'import-model'
       if (args.length < 1 || args.length > 2 || args.length === 2 && !MODULE_ID.test(args[1])) invalid()
       const name = args[1]
-      const files = await collectImportFiles(cwd, args[0])
+      if (model && (!name || !project.phonehw.permissions.includes('model.files'))) invalid()
+      const files = await collectImportFiles(cwd, args[0], model)
+      if (model) {
+        const host = parseHostResponse(await request(JSON.stringify({ op: 'capabilities' })))
+        if (host.modelFiles !== true) invalid()
+        project.model = true
+      }
       const staged = await stageTicket(project, files, inboxRoot)
       let confirmed = false
       try {
         const responseText = await request(JSON.stringify({
-          op: 'import', id: project.id, ...(name === undefined ? {} : { name }),
+          op: 'import', id: project.id, ...(model ? { model: true } : {}), ...(name === undefined ? {} : { name }),
           ticket: staged.ticket, sha256: staged.sha256, ...guard,
         }))
         const response = parseHostResponse(responseText)
         if (response.imported !== true ||
+            (model && (response.model !== true || response.name !== name || response.sha256 !== staged.sha256 ||
+              !validReceipt(response, project.id, guard.expectedRevision, true))) ||
             (response.sha256 !== undefined && response.sha256 !== staged.sha256)) invalid()
         confirmed = true
         writeRaw(stdout, responseText)

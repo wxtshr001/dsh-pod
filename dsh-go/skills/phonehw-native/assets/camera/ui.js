@@ -22,6 +22,7 @@
     camera_permission_required: '请允许相机权限后，再点按开启预览。',
     camera_permission_denied: '相机权限未开启，请在系统设置中允许后重试。',
     camera_unavailable: '当前设备暂时无法使用相机，请稍后重试。',
+    rear_camera_unavailable: '此设备没有可用的后置相机，无法开启滤镜预览。',
     camera_busy: '相机正在被其他应用使用，请关闭后重试。',
     tap_required: '请点按“开启预览”后重试。'
   };
@@ -120,6 +121,10 @@
     setState('starting');
     pendingFilter = mode !== 0 || amount !== 0.8;
     try {
+      if (typeof window.PhoneHW?.hardware === 'function' &&
+          JSON.parse(window.PhoneHW.hardware('camera')).present === false) {
+        throw new Error('rear_camera_unavailable');
+      }
       callCamera('start', previewBounds());
       window.clearTimeout(startTimer);
       startTimer = window.setTimeout(() => {

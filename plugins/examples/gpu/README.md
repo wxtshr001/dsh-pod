@@ -1,7 +1,8 @@
 # Vulkan compute plugin
 
-This C plugin runs a no-window Vulkan compute smoke test on a Qualcomm Adreno
-device using Android's Vulkan loader and vendor driver. It dispatches 64
+This C plugin uses Android's Vulkan loader to select the first non-CPU device
+with Vulkan 1.2 or newer and a compute queue. The embedded SPIR-V 1.5 shader
+requires Vulkan 1.2. Selection is independent of GPU vendor. It dispatches 64
 invocations and checks the values written to a host-visible storage buffer.
 The compiled SPIR-V is embedded in `shader_spv.h`, so the app does not need
 `glslc` or a separate shader file at runtime. `write.comp` is the source for
@@ -25,5 +26,5 @@ $clang = "$ndk\toolchains\llvm\prebuilt\windows-x86_64\bin\clang.exe"
   -o plugins/examples/gpu/gpu.so
 ```
 
-The expected output is `gpu: Adreno ... 64/64`; failures return nonzero and
+The expected output is `gpu: <device name> 64/64`. Failures return nonzero and
 include a short `gpu:` error message in the output buffer and host log.

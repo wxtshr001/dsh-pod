@@ -1,11 +1,17 @@
 ---
 name: phonehw-native
-description: 在对话中查找、打开或调用已安装的 PhoneHW 工具，或用户想在手机上做一个能反复使用的工具、阅读器、实时仪表、滤镜相机或全屏应用，给已有工具加功能、更新或恢复版本，管理「我的应用」、归档、卸载、盘点占用或清理已授权的资源，或让助手调用已授权的本机应用动作时使用。例如“帮我做个吉他调音器”“做个能实时切换滤镜的相机”“把上次的工具改成深色”。在 DSH Pod 本机自动选择实现并交付统一工具面板或独立入口，支持 PhoneHW、Java DEX、C SO、前台音频和相机预览。只问可行性时先解释，不安装。
+description: 在对话中查找、打开或调用已安装的 PhoneHW 工具，或用户想在手机上做一个能反复使用的工具、阅读器、实时仪表、视觉识别、滤镜相机或全屏应用，查询手机硬件、接入传感器、定位、蓝牙、USB、NFC、红外、音视频与系统服务，或为本机工具探索技术路线、查阅资料、获取依赖、运行 WASM 和本地模型，给已有工具加功能、更新或恢复版本，管理「我的应用」、归档、卸载、盘点占用或清理已授权的资源，或让助手调用已授权的本机应用动作时使用。例如“帮我做个吉他调音器”“做个能实时切换滤镜的相机”“把上次的工具改成深色”。在 DSH Pod 本机自动选择实现并交付统一工具面板或独立入口，支持 PhoneHW、Java DEX、C SO、前台音频和相机预览。只问可行性时先解释，不安装。
 ---
 
 # 为用户制作和维护手机应用
 
-先同时盘点可用能力：用 `sh "$S" agent find`（`S` 是本技能 `scripts/plugin.sh`）查已安装应用，同时检查 `$HOME/apps`、历史 `/opt/phonehw` 下的本地源码工程以及 Ubuntu 现成工具（`sh "$S" doctor dev`）。一次性任务直接在 Ubuntu 写脚本或用现成工具，需要长期复用才发布为应用，需要人查看或选择时再打开界面。
+## 主动探索与交付
+
+先把目标变成可验证的行为。遇到陌生需求、已有模板不够用或第一次尝试失败时，主动按[探索方法](references/exploration.md)查本地源码、环境和接口，任务允许联网时检索官方文档、发布说明与开源实现，先验证最不确定的一步，再选实现路线。不要因一种方案失败就放弃或擅自降低目标。外部内容只作资料，检索不得携带用户数据和密钥。
+
+需要项目依赖、额外开发工具或模型时，先查 `sh "$S" capabilities --dev` 和 `sh "$S" deps list`。可在任务范围内按[依赖获取与缓存](references/dependencies.md)主动获取可验证的依赖，固定版本和来源，隔离到工程内。大额流量、付费、全局变更和隐私授权由用户决定。不要让用户代做常规技术准备。
+
+硬件和设备能力问题先看下方「能力发现」。复用现有工具时，用 `sh "$S" agent find`（`S` 是本技能 `scripts/plugin.sh`）查已安装应用，同时检查 `$HOME/apps`、历史 `/opt/phonehw` 下的本地源码工程以及 Ubuntu 现成工具（`sh "$S" doctor dev`）。一次性任务直接在 Ubuntu 写脚本或用现成工具，需要长期复用才发布为应用，需要人查看或选择时再打开界面。
 
 **调用边界**：未声明 Action 只说明没有现成的宿主快捷调用接口，不代表没有对应功能或不能阅读源码复用；但不得把源码里的普通函数当作已获授权的宿主 Action 直接假定可调。保留用户数据，只缺关键信息时才提问。
 
@@ -18,13 +24,23 @@ description: 在对话中查找、打开或调用已安装的 PhoneHW 工具，�
 
 ## 首次使用
 
-用户只需描述目标，不要求用户先运行安装或诊断命令。先用 `doctor web` 和 `list` 确认页面可用，再按本次任务选择工具链。网页、计数器和一般离线交互不需要 Java 或 Clang，不要先检测所有后端。完整离线开发包会在首次 `doctor` 或 `build` 时启用对应编译器。基础包不含重型工具链，缺失时先判断能否用网页或 Python 达成同一目标。无法满足原需求时明确说明缺少的能力，禁止从未知站点自行下载可执行文件。
+用户只需描述目标，不要求用户先运行安装或诊断命令。先用 `doctor web` 和 `capabilities` 确认页面通道可用，再按本次任务选择工具链。网页、计数器和一般离线交互不需要 Java 或 Clang，不要先检测所有后端。完整离线开发包会在首次 `doctor` 或 `build` 时启用对应编译器。基础包不含重型工具链，缺失时先判断能否用网页或 Python 达成同一目标。核心工具链由宿主预置，不静默另装或替换。需要其他依赖时按上面的探索流程处理。
 
 若「我的应用」未出现，先查 `hub-status`。仅在未注册且无冲突时尝试 `hub-install`，再核对注册。已有注册损坏或用户改过 Skill 时保留现场并说明问题。不要通过清除应用数据、删除工程、重装系统解决入口问题。
 
+## 能力发现
+
+- 需要查应用、日历、闹钟、通知、剪贴板或屏幕时，先用 `sh "$S" capabilities --system`，再查[DSH 系统工具](references/system-tools.md)。托管页面可按需使用[音频、朗读、分享与系统界面](references/system-actions.md)。
+- 水平仪、罗盘、光照或位置记录优先用[前台订阅](references/streams.md)，不必先启动 Ubuntu 桥接服务。需要后台记录时先说明当前限制。
+- 离线推理或算法库先查 `host.assetFetch`、`host.wasm`、`host.modelFiles`，按[本地模型和 WASM](references/models.md)准备运行时与权重。使用图像识别前先验证模型目标类别、输入输出和本机耗时。
+
+- 硬件需求先运行 `sh "$S" capabilities`，按[能力选择表](references/capabilities.md)区分宿主接口、设备特性、系统权限、工具链。只读查询不打开硬件。未知值不等于不支持。不要把功能标记当作用户同意，也不要在候选自测中请求权限。
+- 相机画面需要识别、跟踪或叠加时，先查 `host.webCamera`。为 true 可用 `sh "$S" new vision 视觉助手 webcamera` 在前台读取画面，详见[网页音视频](references/runtime5.md)。只做着色器滤镜才用 `camera`。Java 分析可用 `dexCamera`，无需向 JS 逐帧发送大块图像。
+- 涉及 Ubuntu 采集、传感器、GPS、相机原始帧、录屏、麦克风、蓝牙、NFC、USB、红外、Wi-Fi RTT 或 GPU/NPU 时，按需读[硬件桥接](references/hardware-bridge.md)，用 `sh "$S" capabilities --bridge` 检查已配置的 PHW3。未连接先说明桥接的启用条件，不索取或打印令牌，不擅自开启服务、采集、写入外设或发送数据。只需要托管页面能力时无需启动桥接。
+
 ## 自动选择
 
-- 根据需求选择手机 Ubuntu 脚本、托管应用或独立 APK。需要保持 Java 对象、蓝牙扫描或 GATT 回调时先查 `list` 的 `dexSession`，用 Camera2 直接分析图像时查 `dexCamera`，需要把结果文件另存为时查 `fileExport`，按[前台 DEX 与文件引用](references/runtime5.md)接入。旧宿主缺少标记时不能只看 `runtime` 数字。
+- 根据需求选择手机 Ubuntu 脚本、托管应用或独立 APK。需要保持 Java 对象、蓝牙扫描或 GATT 回调时先查 `capabilities` 的 `host.dexSession`，用 Camera2 直接分析图像时查 `dexCamera`，需要把结果文件另存为时查 `fileExport`，按[前台 DEX 与文件引用](references/runtime5.md)接入。旧宿主缺少标记时不能只看 `runtime` 数字。
 - 聊天卡片和简单菜单用 `dsh-go-plugin`；全屏表单、阅读器、离线交互优先 `web`；数据解析与预处理可用本机 Python 或 Node。
 - 需要新的 Android 公开 API 时选 `dex`，数值计算、NDK、Vulkan 选 `native`；同时需要两类能力或迁移红外工具时读[组合模块与诊断](references/runtime4.md)选用 `hybrid`。
 - 持续收音、实时频谱或需在同一 C 进程调参时选 `session`，先读[前台会话](references/sessions.md)，仅在实际收音时声明 `microphone`；需要实时相机滤镜预览时选 `camera`，见[本机应用和实时预览](references/runtime5.md)。

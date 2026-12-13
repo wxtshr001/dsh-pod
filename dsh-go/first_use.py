@@ -21,6 +21,13 @@ def bundle(assets, binaries):
     }
     for path in (sdk / "phonehw").glob("*.py"):
         files["python/phonehw/" + path.name] = path
+    # Include the exact reviewed source, not a second fork of the Vulkan example.
+    gpu = HERE.parent / "plugins/examples/gpu"
+    for name in ("plugin.c", "shader_spv.h", "write.comp", "README.md"):
+        path = gpu / name
+        if not path.is_file() or path.is_symlink():
+            raise ValueError(f"missing GPU example: {name}")
+        files["skill/examples/gpu/" + name] = path
     for path in skill.rglob("*"):
         rel = path.relative_to(skill)
         if path.is_symlink():
@@ -28,7 +35,11 @@ def bundle(assets, binaries):
         if path.is_file() and not any(p.startswith(".") or p in ("node_modules", "__pycache__") for p in rel.parts):
             files["skill/" + rel.as_posix()] = path
     if not {"skill/SKILL.md", "skill/hub/index.mjs", "skill/scripts/plugin.sh",
-            "python/phonehw/_ipc.py"}.issubset(files):
+            "python/phonehw/_ipc.py", "skill/scripts/capabilities.mjs", "skill/scripts/deps.py",
+            "skill/references/capabilities.md", "skill/references/hardware-bridge.md",
+            "skill/references/dependencies.md", "skill/references/exploration.md",
+            "skill/references/streams.md", "skill/references/system-tools.md",
+            "skill/references/system-actions.md", "skill/references/models.md"}.issubset(files):
         raise ValueError("incomplete PhoneHW source")
     assets.mkdir(exist_ok=True, parents=True)
     payload = assets / "phonehw-bootstrap.tgz"

@@ -70,15 +70,21 @@ bash dsh-go/build-local.sh debug
 - 自动注册会核对内置 Hub 的摘要、web profile 和链接，不依赖稍后才同步的插件开发 Kit。已有正确注册会复用，冲突或半完成的注册需先诊断。注册完成不代表客户端已刷新，需要实际打开面板确认。
 - 安全模式跳过安装。PRoot 和 tawcroot 在启动前给准备流程最多 12 秒，失败后继续启动引擎，后续正常启动可重试。Direct 模式在需要准备时会尝试兼容启动，保留原启动偏好。
 
+### 查看开发环境与按需依赖
+
+在手机 Ubuntu 的目标工程中，用 \`sh "$S" capabilities --dev\` 查看本地环境，\`--system\` 查询脚本可用的系统工具。完整硬件桥接已启用时再加 \`--bridge\`。输出中缺失的能力或运行时版本不代表该硬件不存在。
+
+项目所需的 Python wheel、npm 包、WASM 和模型可在开发阶段按[依赖指南](../dsh-go/skills/phonehw-native/references/dependencies.md)获取。Python 需要可用的 venv 与 pip，npm 需要与锁文件兼容的版本。单独导入模型时请核对[存储与内存边界](../dsh-go/skills/phonehw-native/references/models.md)。下载资源和将其打进公开 APK 是两件独立的事，分发前需另行核对许可证和署名要求。
+
 ### 4.2 选择开发能力
 
-默认构建包含脚本和离线网页工具所需的桥接组件。基础包不自动联网拉取 JDK 或 Clang。需要同时验证 Java DEX 与 C 后端时，在导出目录的 `phonehw/` 内用以下命令构建完整的本地调试包。
+本地调试包默认内置 Java、D8、Clang 和 NDK 编译所需文件。手机首次编译直接使用随包文件，无需另行下载安装。正式构建仍使用基础包。若只需脚本和离线网页工具，可显式选择精简调试包。
 
 ```bash
-DSH_POD_TOOLS=full bash dsh-go/build-local.sh debug
+DSH_POD_TOOLS=base bash dsh-go/build-local.sh debug
 ```
 
-此选项只用于本地调试，需要 Linux 的 `dpkg-deb`、Android SDK 36、Build Tools 36.0.0、NDK 27.2 和可访问的 Ubuntu ARM64 软件镜像。使用 [Clang 打包脚本](../plugins/toolchain/build.sh) 和 [Java 打包脚本](../plugins/java/package.sh)，在**构建机**下载并校验依赖。工具随引擎层安装，首次检查或构建对应任务时启用，已有本地安装优先。该模式会增加包体和磁盘占用，不应用于公开发行。
+完整工具链只用于本地调试，需要 Linux 的 `dpkg-deb`、Android SDK 36、Build Tools 36.0.0、NDK 27.2 和可访问的 Ubuntu ARM64 软件镜像。使用 [Clang 打包脚本](../plugins/toolchain/build.sh) 和 [Java 打包脚本](../plugins/java/package.sh)，在**构建机**下载并校验依赖。工具随引擎层安装，首次检查或构建对应任务时启用，已有本地安装优先。该模式会增加包体和磁盘占用，不应用于公开发行。
 
 ### 4.3 全新安装检查
 

@@ -35,7 +35,11 @@ PY
 tar --exclude=__pycache__ -czf build/phonehw-native.tar.gz -C dsh-go/skills phonehw-native
 # Private offline development kit. Never silently redistribute Android SDK components.
 unset PHONEHW_BUNDLED_TOOLS
-case "${DSH_POD_TOOLS:-base}" in
+tools="${DSH_POD_TOOLS:-}"
+if [[ -z "$tools" ]]; then
+  if [[ "$mode" == debug ]]; then tools=full; else tools=base; fi
+fi
+case "$tools" in
   base) ;;
   full)
     [[ "$mode" == debug ]] || { echo 'Full tools are for local debug builds only' >&2; exit 2; }

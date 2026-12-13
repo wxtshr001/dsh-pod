@@ -34,7 +34,7 @@ with phone.audio_blocks(rate=16000, channels=1, block_ms=20, seconds=1) as block
 
 `data` 是只读 memoryview，下一次迭代或离开 with 时归还。不要继续读衍生视图。需要跨帧保留时在归还前调用 `bytes(frame.data)`。默认后摄，自动选择接近 1280×720 的支持尺寸。显式设置 width、height 时要求匹配，实际紧凑 I420 布局以 metadata 的 width、height、frame_bytes 和 orientation 为准。默认帧率上限 30。音频为交错小端有符号 16 位，最后一块可能较短。时间戳单位纳秒，摄像头按设备支持选择传感器或到达时间，音频为估算的块起始时间。单次 1 到 120 秒。
 
-显式传入 `dma=True` 请求线性 DMA-BUF。设备不支持时报告失败。若 Vulkan 接管外部内存 FD，先用 `os.dup(frame.dma_fd)`，等待 GPU 完成后才能归还该槽。原始 FD 由 SDK 管理，禁止关闭。Ubuntu 端还需可用的 KGSL 和 Turnip 配置。
+显式传入 `dma=True` 请求线性 DMA-BUF。设备不支持时报告失败。若 Vulkan 接管外部内存 FD，先用 `os.dup(frame.dma_fd)`，等待 GPU 完成后才能归还该槽。原始 FD 由 SDK 管理，禁止关闭。Ubuntu 端还需匹配设备的 Vulkan 驱动与设备访问权限，例如部分高通设备使用 KGSL 和 Turnip。
 
 ## 从脚本调用
 
@@ -68,7 +68,7 @@ phonehw --timeout 150 request POST /v1/screen/video -q seconds=5 -o screen.h264
 phonehw compute-status
 ```
 
-相机和录屏返回 H.264 Annex B 视频，麦克风流为 16 kHz 单声道 S16LE PCM。呈现 Android 录屏授权界面时需要在手机上确认。NFC 读标签需要桥接 App 在前台，USB 设备权限由 Android 系统弹窗处理。Android GPU 功能查询描述 Android 本机。要检查 Ubuntu 的 Vulkan，请在配置 Turnip 的 Ubuntu 会话中运行 `vulkaninfo --summary`。
+相机和录屏返回 H.264 Annex B 视频，麦克风流为 16 kHz 单声道 S16LE PCM。呈现 Android 录屏授权界面时需要在手机上确认。NFC 读标签需要桥接 App 在前台，USB 设备权限由 Android 系统弹窗处理。Android GPU 功能查询描述 Android 本机。要检查 Ubuntu 的 Vulkan，请在配置好对应驱动的 Ubuntu 会话中运行 `vulkaninfo --summary` 并核对实际设备名。
 
 ## 接入 DSH Go
 

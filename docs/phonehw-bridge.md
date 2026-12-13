@@ -4,6 +4,25 @@
 
 ---
 
+## 从手机助手查询可用能力
+
+在手机 Ubuntu 中，助手可以先执行以下命令。第一条只查托管宿主和本地编译文件，第二条还会尝试连接已经配置好的 PHW3 服务。
+
+```sh
+S="$HOME/.dsh/skills/phonehw-native/scripts/plugin.sh"
+sh "$S" capabilities
+sh "$S" capabilities --bridge
+sh "$S" capabilities --system --dev
+```
+
+`host` 分别报告接口支持、硬件特性和相机、麦克风系统权限。旧宿主缺少的字段显示为 `null`。`tools` 只表示文件是否齐全，实际编译还需进行相应验证。`bridge.state` 为 `unavailable` 时，不能断定设备缺少相应硬件。两条查询均不会打开相机、麦克风或启动采样。
+
+网页需要读取画面时，可用声明 `camera.web` 的 [webcamera 模板](../dsh-go/skills/phonehw-native/assets/webcamera/)，由用户点按并确认。网页收音另需 `microphone.web`。这两项权限不开放 PHW3 令牌。详见[能力选择表](../dsh-go/skills/phonehw-native/references/capabilities.md)和[硬件调用参考](../dsh-go/skills/phonehw-native/references/hardware-bridge.md)。
+
+`--system` 枚举当前会话给 Ubuntu 脚本提供的[系统工具](../dsh-go/skills/phonehw-native/references/system-tools.md)。`--dev` 读取开发环境、剩余存储和当前工程的依赖摘要。它们可与 `--bridge` 组合。没有连接完整桥接服务时，仍可用宿主提供的[前台传感器与定位](../dsh-go/skills/phonehw-native/references/streams.md)和[系统动作](../dsh-go/skills/phonehw-native/references/system-actions.md)。
+
+`--bridge` 下的 `bridge.cameraProfiles` 报告前后镜头的 YUV 尺寸和曝光帧率区间。数据来自系统静态特性，尺寸和帧率不能任意组合。列表过长会截断，`cameraProfilesIncomplete` 表示枚举不完整。传感器摘要不含厂商原始名称和标识符。查完整能力需要在本机查看 `phonehw capabilities`，不要整份发送到远端。
+
 ## 1. 概述与信任前提
 
 PhoneHW 0.3 在 DSH Pod 的 Android 进程内完成采集和编码，手机内的 Ubuntu 进程通过 **PHW3 共享内存协议**调用。桥接服务校验**同一应用 UID** 和**每次服务启动生成的新令牌**。命令中的 `GET`、`POST` 与 `/v1/...` 仅保留为操作名，共享页内以整数标识操作类型。
@@ -67,6 +86,8 @@ Python 媒体借用接口（`camera_frames` / `audio_blocks`）与 C 语言完�
 
 ## 4. `/v1/*` 硬件接口清单
 
+完整桥接的 `GET /v1/capabilities` 和 `GET /v1/compute/status` 在部分探测失败时仍返回其他结果，并在响应顶层附加 `probe_errors` 数组。例如 `["camera_probe_failed"]` 表示相机清单可能不完整。遇到对应错误码时，将该项的空列表、缺失字段或 `false` 视为未知，可稍后重试。正常响应省略该数组。托管页面使用[按声明范围查询硬件的接口](../dsh-go/skills/phonehw-native/references/runtime5.md#跨设备硬件检查)。
+
 通用命令：`phonehw request GET /v1/...` 或 `phonehw request POST /v1/...`。查询参数用 `-q 名称=值`，二进制请求用 `--data 文件`，JSON 请求用 `--input-json`，保存响应流用 `-o 文件`。
 
 | 功能类别 | 路径与说明 |
@@ -86,7 +107,7 @@ Python 媒体借用接口（`camera_frames` / `audio_blocks`）与 C 语言完�
 | **USB Host** | `GET /v1/usb/devices`、`POST /v1/usb/permission`、`GET`/`POST /v1/usb/bulk`（指定 `device`、`interface`、`endpoint`，读操作另指定 `length`） |
 | **红外发射** | `POST /v1/ir/transmit?frequency=38000`，JSON `pattern` 为脉冲与间隔交替的微秒数组 |
 | **Wi-Fi RTT** | `GET /v1/wifi/rtt/peers`、`GET /v1/wifi/rtt?bssid=...`（需兼容 AP、系统开关与权限） |
-| **GPU 与 NPU** | `GET /v1/compute/status`。Ubuntu 侧 Vulkan 通过 Turnip 使用 `libvulkan.so.1`（Android 枚举与 Ubuntu 实际 KGSL 访问为两项独立检查）。QNN HTP 为可选 APK 构建模块（见 [compute/README.md](../compute/README.md)） |
+| **GPU 与 NPU** | `GET /v1/compute/status`。Android 上的 [Vulkan 示例](../plugins/examples/gpu/README.md) 按版本与计算队列选设备。Ubuntu 需另行验证对应驱动，KGSL/Turnip 仅适用于相应高通设备。QNN HTP 为可选 APK 构建模块（见 [compute/README.md](../compute/README.md)） |
 
 - 事件流采用 NDJSON，媒体接口支持边收边处理。音视频单次采集有时长上限。
 - 相机、麦克风、蓝牙、定位权限可随时在 Android 系统设置中授予或撤销。USB 外设需另行确认。

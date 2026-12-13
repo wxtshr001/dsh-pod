@@ -20,13 +20,16 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Size;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
+import java.util.Comparator;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -43,12 +46,51 @@ final class PhoneSensors {
         this.cameras = context.getSystemService(CameraManager.class);
     }
 
-    String capabilities() throws Failure {
-        List<String> facing = new ArrayList<>();
-        if (cameraId(false) != null) facing.add("\"back\"");
-        if (cameraId(true) != null) facing.add("\"front\"");
-        return "{\"cameras\":[" + String.join(",", facing) + "],\"microphone\":"
-                + context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE) + "}";
+    // Match the first lens used by this bridge. Advertised sizes and AE ranges are
+    // independent sets, not guarantees about any particular size/fps combination.
+    JSONObject capabilities(JSONArray errors) throws JSONException {
+        JSONArray facing = new JSONArray();
+        JSONArray profiles = new JSONArray();
+        String[] ids = cameras == null ? new String[0] : SensorServer.probe(errors,
+                "camera_probe_failed", new String[0], cameras::getCameraIdList);
+        boolean incomplete = ids == null || cameras == null;
+        boolean backFound = false, frontFound = false;
+        if (ids != null) for (String id : ids) {
+            try {
+                CameraCharacteristics c = cameras.getCameraCharacteristics(id);
+                Integer lens = c.get(CameraCharacteristics.LENS_FACING);
+                if (lens == null) continue;
+                boolean front = lens == CameraCharacteristics.LENS_FACING_FRONT;
+                if (front ? frontFound : (backFound || lens != CameraCharacteristics.LENS_FACING_BACK)) continue;
+                if (front) frontFound = true; else backFound = true;
+                String side = front ? "front" : "back";
+                facing.put(side);
+                StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+                Size[] sizes = map == null ? null : map.getOutputSizes(ImageFormat.YUV_420_888);
+                JSONArray yuv = new JSONArray();
+                if (sizes != null) for (Size size : sizes) {
+                    if (yuv.length() >= 32) break;
+                    if (size.getWidth() * (long) size.getHeight() * 3 / 2 <= 4L * 1024 * 1024)
+                        yuv.put(new JSONArray().put(size.getWidth()).put(size.getHeight()));
+                }
+                android.util.Range<Integer>[] ranges = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+                JSONArray fps = new JSONArray();
+                if (ranges != null) for (android.util.Range<Integer> range : ranges) {
+                    if (fps.length() >= 16) break;
+                    fps.put(new JSONArray().put(range.getLower().intValue()).put(range.getUpper().intValue()));
+                }
+                profiles.put(new JSONObject().put("facing", side).put("yuv_sizes", yuv).put("ae_fps", fps));
+            } catch (CameraAccessException | RuntimeException | LinkageError unavailable) {
+                incomplete = true;
+            }
+        }
+        if (incomplete && errors.length() == 0) errors.put("camera_probe_failed");
+        incomplete |= errors.length() > 0;
+        boolean microphone = SensorServer.probe(errors, "microphone_probe_failed", false,
+                () -> context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE));
+        return new JSONObject().put("cameras", facing).put("camera_profiles", profiles)
+                .put("camera_profiles_incomplete", incomplete)
+                .put("microphone", microphone);
     }
 
     private String cameraId(boolean front) throws Failure {

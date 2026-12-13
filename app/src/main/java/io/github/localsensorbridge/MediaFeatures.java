@@ -47,16 +47,21 @@ final class MediaFeatures {
         cameraManager = context.getSystemService(CameraManager.class);
     }
 
-    JSONObject capabilities() throws Exception {
-        PackageManager packages = context.getPackageManager();
+    JSONObject capabilities(JSONArray errors) throws Exception {
+        boolean camera = SensorServer.probe(errors, "media_camera_probe_failed", false,
+                () -> context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY));
+        boolean microphone = SensorServer.probe(errors, "media_microphone_probe_failed", false,
+                () -> context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE));
         return new JSONObject()
-                .put("hardware_avc_encoder", MediaAvcEncoder.hasHardwareEncoder())
-                .put("camera_video", packages.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
-                .put("camera_frames", packages.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
-                .put("microphone_stream", packages.hasSystemFeature(PackageManager.FEATURE_MICROPHONE))
-                .put("microphone_blocks", packages.hasSystemFeature(PackageManager.FEATURE_MICROPHONE))
+                .put("hardware_avc_encoder", SensorServer.probe(errors, "media_codec_probe_failed", false,
+                        MediaAvcEncoder::hasHardwareEncoder))
+                .put("camera_video", camera)
+                .put("camera_frames", camera)
+                .put("microphone_stream", microphone)
+                .put("microphone_blocks", microphone)
                 .put("screen_video", true)
-                .put("screen_consent_ready", ProjectionService.isReady());
+                .put("screen_consent_ready", SensorServer.probe(errors, "screen_consent_probe_failed", false,
+                        ProjectionService::isReady));
     }
 
     boolean handle(String method, String path, Map<String, String> query, byte[] body,

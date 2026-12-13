@@ -72,33 +72,40 @@ final class PeripheralFeatures {
         }
     }
 
-    JSONObject capabilities() throws JSONException {
-        PackageManager pm = context.getPackageManager();
-        ConsumerIrManager ir = context.getSystemService(ConsumerIrManager.class);
+    JSONObject capabilities(JSONArray errors) throws JSONException {
+        ConsumerIrManager ir = SensorServer.probe(errors, "ir_probe_failed", null,
+                () -> context.getSystemService(ConsumerIrManager.class));
         JSONArray bands = new JSONArray();
-        boolean hasIr = ir != null && ir.hasIrEmitter();
-        if (hasIr && granted(Manifest.permission.TRANSMIT_IR)) {
-            try {
+        boolean hasIr = ir != null && SensorServer.probe(errors, "ir_probe_failed", false, ir::hasIrEmitter);
+        if (hasIr && SensorServer.probe(errors, "ir_permission_probe_failed", false,
+                () -> granted(Manifest.permission.TRANSMIT_IR))) {
+            bands = SensorServer.probe(errors, "ir_carriers_probe_failed", new JSONArray(), () -> {
+                JSONArray found = new JSONArray();
                 ConsumerIrManager.CarrierFrequencyRange[] ranges = ir.getCarrierFrequencies();
                 if (ranges != null) {
                     for (ConsumerIrManager.CarrierFrequencyRange range : ranges) {
-                        bands.put(new JSONObject().put("min_hz", range.getMinFrequency())
+                        found.put(new JSONObject().put("min_hz", range.getMinFrequency())
                                 .put("max_hz", range.getMaxFrequency()));
                     }
                 }
-            } catch (IllegalStateException | SecurityException ignored) {
-                // Carrier information is optional and may be unavailable while the IR service starts.
-            }
+                return found;
+            });
         }
         return new JSONObject()
-                .put("ble", pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE))
-                .put("ble_scan_permission", granted(Manifest.permission.BLUETOOTH_SCAN))
-                .put("ble_connect_permission", granted(Manifest.permission.BLUETOOTH_CONNECT))
-                .put("nfc", pm.hasSystemFeature(PackageManager.FEATURE_NFC))
-                .put("usb_host", pm.hasSystemFeature(PackageManager.FEATURE_USB_HOST))
+                .put("ble", SensorServer.probe(errors, "ble_probe_failed", false,
+                        () -> context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)))
+                .put("ble_scan_permission", SensorServer.probe(errors, "ble_permission_probe_failed", false,
+                        () -> granted(Manifest.permission.BLUETOOTH_SCAN)))
+                .put("ble_connect_permission", SensorServer.probe(errors, "ble_permission_probe_failed", false,
+                        () -> granted(Manifest.permission.BLUETOOTH_CONNECT)))
+                .put("nfc", SensorServer.probe(errors, "nfc_probe_failed", false,
+                        () -> context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_NFC)))
+                .put("usb_host", SensorServer.probe(errors, "usb_probe_failed", false,
+                        () -> context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_USB_HOST)))
                 .put("ir", hasIr)
                 .put("ir_carriers", bands)
-                .put("wifi_rtt", pm.hasSystemFeature(PackageManager.FEATURE_WIFI_RTT));
+                .put("wifi_rtt", SensorServer.probe(errors, "wifi_rtt_probe_failed", false,
+                        () -> context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI_RTT)));
     }
 
     boolean handle(String method, String path, Map<String, String> query, byte[] body,

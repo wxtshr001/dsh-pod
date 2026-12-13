@@ -12,6 +12,28 @@ from first_use import bundle, stage_toolchains
 HERE = Path(__file__).resolve().parent
 
 
+class BuildDefaults(unittest.TestCase):
+    def test_offline_tools_by_build_mode(self):
+        script = (HERE / "build-local.sh").read_text()
+        selection = script[script.index("unset PHONEHW_BUNDLED_TOOLS"):].split("esac", 1)[0] + "esac"
+        for mode, override, expected in [
+            ("debug", "", "full"), ("debug", "base", "base"),
+            ("debug", "full", "full"), ("release", "", "base"),
+            ("release", "full", "blocked"), ("debug", "invalid", "blocked"),
+        ]:
+            with self.subTest(mode=mode, override=override):
+                result = subprocess.run(
+                    ["bash", "-ec", "bash() { :; }\n" + selection +
+                     '\nif [[ -n "$PHONEHW_BUNDLED_TOOLS" ]]; then echo full; else echo base; fi'],
+                    env=dict(os.environ, mode=mode, DSH_POD_TOOLS=override),
+                    capture_output=True, text=True)
+                if expected == "blocked":
+                    self.assertEqual(result.returncode, 2)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), expected)
+
+
 class FirstUse(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()
@@ -92,7 +114,13 @@ class FirstUse(unittest.TestCase):
         for p in ["page", "libphonehw.so.3", "phonehw_plugin.h"]:
             self.assertTrue((self.base / p).is_file())
         self.assertTrue((self.skill / "hub/index.mjs").is_file())
-        self.assertTrue((self.skill / "scripts/plugin.sh").is_file())
+        for name in ("scripts/plugin.sh", "scripts/capabilities.mjs", "references/capabilities.md",
+                     "references/hardware-bridge.md", "assets/webcamera/ui.js", "scripts/deps.py",
+                     "references/streams.md", "references/system-actions.md", "references/system-tools.md",
+                     "references/dependencies.md", "references/models.md", "references/exploration.md",
+                     "examples/gpu/plugin.c", "examples/gpu/shader_spv.h", "examples/gpu/write.comp",
+                     "examples/gpu/README.md"):
+            self.assertTrue((self.skill / name).is_file(), name)
         self.assertTrue((self.guest / "usr/local/bin/phonehw").is_file())
         page = self.base / "page"
         modified = page.stat().st_mtime_ns

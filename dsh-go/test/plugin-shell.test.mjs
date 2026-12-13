@@ -23,10 +23,11 @@ async function fixture(t) {
     .replace('$HOME/.dsh/skills/dsh-go-plugin/kit/bin/check.mjs', '$FIXTURE/check.mjs'))
   writeFileSync(release, readFileSync(release, 'utf8')
     .replace("'/opt/phonehw/.inbox'", "join(process.env.FIXTURE, '.inbox')")
-    .replace('export async function requestPage(input) {', `export async function requestPage(input) {
+    .replace('export async function requestPage(input, timeout = 120000) {', `export async function requestPage(input) {
       const {op,id,archived,clearData,expectedRevision,apply} = JSON.parse(input)
       const revision = expectedRevision + 1
-      return JSON.stringify(op === 'list' ? {apps:[{id:'dsh-go-demo',current:'0.1.0'}]} :
+      return JSON.stringify(op === 'capabilities' ? {runtime:5,webCamera:true} :
+        op === 'list' ? {apps:[{id:'dsh-go-demo',current:'0.1.0'}]} :
         op === 'status' ? {op,id,current:'0.1.0',revision:3,retainsDataOnUninstall:!process.env.LEGACY_HOST,
           supportsClearDataOnUninstall:!process.env.KEEP_ONLY} :
         op === 'archive' ? {op,id,archived,revision} :
@@ -51,6 +52,39 @@ async function fixture(t) {
   }
   return {root, appsDir, run}
 }
+
+test('web permission scaffolding is opt-in and rejects unsupported or duplicate permissions', async t => {
+  const { appsDir, run } = await fixture(t)
+  for (const permissions of ['location,location', 'microphone', 'camera', 'system.actions,', 'unknown']) {
+    run('', ['new', 'bad', 'bad', 'web', permissions], false)
+    assert.equal(existsSync(join(appsDir, 'bad')), false)
+  }
+  run('', ['new', 'reader', '朗读器', 'web', 'files.pick,system.actions'])
+  const app = JSON.parse(run(join(appsDir, 'reader'), ['check']))
+  assert.deepEqual(app.phonehw.permissions, ['files.pick', 'system.actions'])
+  assert.equal(app.phonehw.minRuntime, 5)
+  assert.deepEqual(app.phonehw.modules, [])
+})
+
+test('capabilities is read-only and webcamera scaffolds a video-only managed app', async t => {
+  const {root, appsDir, run} = await fixture(t)
+  const info = JSON.parse(run('', ['capabilities']))
+  assert.equal(info.host.source, 'capabilities')
+  assert.equal(info.host.webCamera, true)
+  assert.equal(info.bridge.state, 'not_checked')
+  assert.equal(existsSync(join(root, 'java')), false)
+  assert.equal(existsSync(appsDir), false)
+  run('', ['capabilities', '--bridge', 'extra'], false)
+  run('', ['new', 'vision', '视觉助手', 'webcamera'])
+  const dir = join(appsDir, 'vision')
+  run(dir, ['build'])
+  const spec = JSON.parse(run(dir, ['check']))
+  assert.deepEqual(spec.phonehw.permissions, ['camera.web'])
+  assert.deepEqual(spec.phonehw.modules, [])
+  assert.equal(spec.phonehw.minRuntime, 5)
+  assert.equal(spec.files.some(f => f.path === 'assets/filter.glsl'), false)
+  assert.match(readFileSync(join(dir, 'ui.js'), 'utf8'), /getUserMedia/)
+})
 
 test('new rejects legacy projects and the hybrid smoke test stays in the returned directory', async t => {
   const {root, appsDir, run} = await fixture(t)
