@@ -18,6 +18,8 @@ mkdir -p build
 cp bridge/build/outputs/aar/bridge-release.aar build/phonehw-release.aar
 aarch64-linux-gnu-gcc -std=c11 -O2 -fPIC -Wall -Wextra -Werror -Iubuntu/native \
   -shared -Wl,-soname,libphonehw.so.3 -Wl,--no-undefined ubuntu/native/phonehw.c -o build/libphonehw.so.3
+aarch64-linux-gnu-gcc -std=c11 -O2 -Wall -Wextra -Werror -Iubuntu/native \
+  probe/page.c build/libphonehw.so.3 -o build/page
 tar --exclude=__pycache__ -czf build/phonehw-ubuntu-0.3.tar.gz -C ubuntu \
   install.sh phonehw-cli phone_sensors.py phonehw.dsh.patch.yml README.md native phonehw \
   -C ../build libphonehw.so.3 -C ../dsh-go ac-remote
@@ -26,9 +28,23 @@ import sys
 from pathlib import Path
 sys.path.insert(0, 'dsh-go')
 from apply import stage_bridge
-stage_bridge(Path(sys.argv[1]))
+from first_use import bundle
+output = stage_bridge(Path(sys.argv[1]))
+bundle(output / "assets", Path("build"))
 PY
 tar --exclude=__pycache__ -czf build/phonehw-native.tar.gz -C dsh-go/skills phonehw-native
+# Private offline development kit. Never silently redistribute Android SDK components.
+unset PHONEHW_BUNDLED_TOOLS
+case "${DSH_POD_TOOLS:-base}" in
+  base) ;;
+  full)
+    [[ "$mode" == debug ]] || { echo 'Full tools are for local debug builds only' >&2; exit 2; }
+    NDK_SYSROOT="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot" bash plugins/toolchain/build.sh
+    PHONEHW_SDK="$ANDROID_HOME" bash plugins/java/package.sh
+    export PHONEHW_BUNDLED_TOOLS="$PWD/build"
+    ;;
+  *) echo 'DSH_POD_TOOLS must be base or full' >&2; exit 2 ;;
+esac
 cd "$host"
 bash runtime/build-runtime.sh arm64-v8a
 python3 -I tooling/check_runtime_bundle.py arm64

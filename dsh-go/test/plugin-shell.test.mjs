@@ -8,7 +8,7 @@ import { test } from 'node:test'
 
 const sh = process.platform === 'win32'
   ? join(dirname(execFileSync('where.exe', ['git'], {encoding:'utf8'}).split(/\r?\n/)[0]), '../bin/sh.exe')
-  : 'sh'
+  : '/bin/sh'
 
 async function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'phonehw-shell-'))
@@ -222,6 +222,8 @@ test('doctor dev checks required tools and degrades gracefully when rg is absent
   for (const tool of ['git', 'python3', 'node', 'grep', 'find']) {
     writeFileSync(join(devBin, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
   }
+  if (process.platform !== 'win32')
+    writeFileSync(join(devBin, 'dirname'), '#!/bin/sh\nexec /usr/bin/dirname "$@"\n', { mode: 0o755 })
   const fallback = run('', ['doctor', 'dev'], true, { PATH: devBin.replaceAll('\\', '/') })
   assert.match(fallback, /rg not found; fallback to grep/)
 

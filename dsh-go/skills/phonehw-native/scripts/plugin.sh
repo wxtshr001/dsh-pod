@@ -4,6 +4,18 @@ base=/opt/phonehw
 apps_base=${PHONEHW_APPS_DIR:-$HOME/apps}
 skill=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 checker="$HOME/.dsh/skills/dsh-go-plugin/kit/bin/check.mjs"
+# The optional offline kit lives in the versioned engine layer. Preserve local installations.
+activate_tool() {
+    bundled=/opt/dsh-go/phonehw/$1
+    target=$base/$1
+    if [ ! -e "$target" ] && [ ! -L "$target" ] && [ -d "$bundled" ]; then
+        ln -sT "$bundled" "$target" 2>/dev/null || test -d "$target" || return 1
+    fi
+    if [ ! -d "$target" ]; then
+        echo "PhoneHW $1 unavailable in this build. Web tools still work. Use the offline development kit for this feature." >&2
+        return 1
+    fi
+}
 shared_doctor() {
     command -v node >/dev/null
     for file in "$base/libphonehw.so.3" /.phonehw-page-token; do
@@ -13,6 +25,7 @@ shared_doctor() {
 }
 doctor_native() {
     shared_doctor
+    activate_tool toolchain
     command -v sha256sum >/dev/null
     for file in "$base/toolchain/cc" "$base/phonehw_plugin.h"; do
         test -s "$file" || { echo "Missing $file" >&2; exit 1; }
@@ -21,6 +34,7 @@ doctor_native() {
 }
 doctor_dex() {
     shared_doctor
+    activate_tool java
     for file in build-dex.sh d8.jar android.jar phonehw-api.jar jdk/bin/jar; do
         test -s "$base/java/$file" || { echo "Missing $base/java/$file" >&2; exit 1; }
     done
@@ -83,6 +97,7 @@ limit_history() {
 }
 build_native() {
     test -s backend.c || { echo 'Missing backend.c for default build' >&2; exit 1; }
+    activate_tool toolchain
     if node "$skill/scripts/cache.mjs" check native backend.so >/dev/null 2>&1; then
         echo 'Build cache hit: native'
         sha256sum backend.so
@@ -98,6 +113,7 @@ build_native() {
 }
 build_dex() {
     test -d java || { echo 'Missing java/ for default build' >&2; exit 1; }
+    activate_tool java
     test -s "$base/java/build-dex.sh" || { echo "Missing $base/java/build-dex.sh" >&2; exit 1; }
     if node "$skill/scripts/cache.mjs" check dex backend.dex >/dev/null 2>&1; then
         echo 'Build cache hit: dex'

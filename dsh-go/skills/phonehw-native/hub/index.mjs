@@ -215,14 +215,23 @@ export function apply(ctx, { send = request, scan = async catalog => (await impo
                 } catch { return { toast: '盘点未完成，请重试' } } finally { state.busy = false }
               } }
             }), state.inventory && button('让 AI 盘点', () => ({ insert: '请盘点 Ubuntu 源码工程、孤立工程与旧版独立 DSH 入口，说明占用及可清理项；先核对，再等待我的决定。' }))))
+          const navigation = () => buttons(...Object.keys(sections).filter(key => key !== section)
+              .map(key => button(sections[key], go({ section: key, page: 0 }))), button('存储管理', go({ storage: true })), button('刷新', go({})))
+          if (section === 'active' && !entries.length) return stack(
+            text('想做个什么工具？'),
+            text('选一个示例填入对话，修改后再发送。也可以直接说你的想法。'),
+            buttons(
+              button('离线计数器', () => ({ insert: '帮我在手机上做个离线计数器，可以加一、撤销和清零。清零前让我确认，重新打开时记住上次的数字。' }), true),
+              button('待办清单', () => ({ insert: '帮我做一个离线待办清单，可以添加、勾选和撤销，内容只保存在本机。' }))),
+            navigation())
+
           return stack(
             text(sections[section] + ' · ' + apps.length + (pages > 1 ? '    第 ' + (page + 1) + '/' + pages + ' 页' : '')),
             text('Android 占用 · ' + used + '　可回收旧版本 ' + free),
             items.length ? { type: 'list', items } : text(section === 'active' ? '在对话里告诉 AI 想要什么工具。' : '暂无记录'),
             pages > 1 && buttons(page > 0 && button('上一页', go({ page: page - 1 })),
               page + 1 < pages && button('下一页', go({ page: page + 1 }))),
-            buttons(...Object.keys(sections).filter(key => key !== section)
-              .map(key => button(sections[key], go({ section: key, page: 0 }))), button('存储管理', go({ storage: true })), button('刷新', go({}))))
+            navigation())
         }
 
         if (state.damaged) {

@@ -50,6 +50,12 @@ def source(root):
                 require(file.read_bytes() == path.read_bytes(), f"asset mismatch: {path}")
     require((local / "LICENSE").read_bytes() == (host / "app/assets/licenses/AGPL-3.0.txt").read_bytes(),
             "AGPL text mismatch")
+    launch = host / "app/android/app/src/main/assets"
+    registration = (launch / "phonehw-register.mjs").read_text("utf8")
+    for file in ("index.mjs", "cordis.patch.yml", "package.json"):
+        data = (local / "dsh-go/skills/phonehw-native/hub" / file).read_bytes().replace(b"\r\n", b"\n")
+        require(hashlib.sha256(data).hexdigest() in registration, "Hub mismatch: " + file)
+    require((launch / "phonehw-run.sh").is_file(), "missing first-launch hook")
     gradle = (host / "app/android/app/build.gradle.kts").read_text("utf8")
     for marker in (f'applicationId = "{APP_ID}"', 'isDebuggable = false', 'DSH_POD_KEY_PROPERTIES',
                    'buildConfigField("boolean", "PHONEHW", "true")'):
@@ -71,6 +77,10 @@ def apk(path, cert, root):
         names = archive.namelist()
         require(len(names) == len(set(names)), "duplicate APK entries")
         check_names(names)
+        for file in ("phonehw-register.mjs", "phonehw-run.sh", "phonehw-bootstrap.tgz", "phonehw-install.sh"):
+            require("assets/" + file in names, "missing PhoneHW startup asset: " + file)
+        digest = hashlib.sha256(archive.read("assets/phonehw-bootstrap.tgz")).hexdigest()
+        require(digest.encode() in archive.read("assets/phonehw-install.sh"), "PhoneHW installer mismatch")
         for name in ("lib/arm64-v8a/libphonehw_host.so", "lib/arm64-v8a/libphonehw_runner.so",
                      "lib/arm64-v8a/libtawcroot.so", "assets/phonehw-ubuntu-0.3.tgz"):
             require(name in names, name)

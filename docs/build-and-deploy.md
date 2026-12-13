@@ -61,46 +61,42 @@ bash dsh-go/build-local.sh debug
 
 ## 4. 手机侧 Ubuntu 环境初始化
 
-安装测试版 APK 并首次启动内置 Ubuntu 运行环境后：
+普通用户安装、初始化 Ubuntu 并配置模型后，直接提需求。下面的命令仅供开发者验证和诊断。
 
-### 4.1 安装 `phonehw` Ubuntu 客户端（如需使用底层桥接 CLI / SDK）
+### 4.1 自动安装与恢复
 
-独立版通过源码补丁写入 SDK。引擎正常启动时会自动将 `/phonehw-ubuntu-0.3.tar.gz` 原子写入 Ubuntu 根目录（安全模式跳过）：
+- 构建时通过 `probe/page.c` 生成 ARM64 页面客户端，和共享库、头文件、Python SDK、CLI、`phonehw-native` 技能一起写入 APK。原 SDK 归档仍可用于排查旧版兼容问题。
+- 正常启动在进入 DSH 对话服务前校验安装包，补齐缺失文件，仅更新仍与先前安装记录匹配的文件。安装器不清空工程、用户数据或手动改过的同名文件。检测到冲突就停止自动覆盖。
+- 自动注册会核对内置 Hub 的摘要、web profile 和链接，不依赖稍后才同步的插件开发 Kit。已有正确注册会复用，冲突或半完成的注册需先诊断。注册完成不代表客户端已刷新，需要实际打开面板确认。
+- 安全模式跳过安装。PRoot 和 tawcroot 在启动前给准备流程最多 12 秒，失败后继续启动引擎，后续正常启动可重试。Direct 模式在需要准备时会尝试兼容启动，保留原启动偏好。
 
-```sh
-work=$(mktemp -d)
-tar -xzf /phonehw-ubuntu-0.3.tar.gz -C "$work"
-sh "$work/install.sh" --user
-export PATH="$HOME/.local/bin:$PATH"
+### 4.2 选择开发能力
+
+默认构建包含脚本和离线网页工具所需的桥接组件。基础包不自动联网拉取 JDK 或 Clang。需要同时验证 Java DEX 与 C 后端时，在导出目录的 `phonehw/` 内用以下命令构建完整的本地调试包。
+
+```bash
+DSH_POD_TOOLS=full bash dsh-go/build-local.sh debug
 ```
 
-### 4.2 部署 `phonehw-native` Skill、手机端编译工具链与统一 Hub
+此选项只用于本地调试，需要 Linux 的 `dpkg-deb`、Android SDK 36、Build Tools 36.0.0、NDK 27.2 和可访问的 Ubuntu ARM64 软件镜像。使用 [Clang 打包脚本](../plugins/toolchain/build.sh) 和 [Java 打包脚本](../plugins/java/package.sh)，在**构建机**下载并校验依赖。工具随引擎层安装，首次检查或构建对应任务时启用，已有本地安装优先。该模式会增加包体和磁盘占用，不应用于公开发行。
 
-手机端编译工具链和技能需要单独部署。先核实测试包内的 Ubuntu 已有 `/opt/phonehw/page`、`/opt/phonehw/libphonehw.so.3` 和本机页面会话令牌。完整桥接服务的 CLI 令牌与页面会话令牌用途不同。只有 APK 和技能压缩包时，不能假定手机已具备编译环境。
+### 4.3 全新安装检查
 
-1. 将仓库中的 `dsh-go/skills/phonehw-native/` 部署到手机 Ubuntu 的 `~/.dsh/skills/phonehw-native/`。
-2. 若需在手机端现场编译 C/NDK 原生插件或 Java DEX，请准备手机端工具链：
-   - **C/NDK 工具链**：放至 `/opt/phonehw/toolchain/`（由 `plugins/toolchain/build.sh` 在 WSL 中构建，含 Clang 18、LLD 与 NDK 27 API 31 头文件/库，详见 [plugins/README.md](../plugins/README.md)）。
-   - **Java DEX 工具链**：放至 `/opt/phonehw/java/`（含 ARM64 JDK、`d8.jar`、`android.jar` 与 `build/phonehw-api.jar`，详见 [dsh-go/DEX.md](../dsh-go/DEX.md)）。
-3. 在手机 Ubuntu 中验证环境并一次性注册统一入口 **「我的应用」**：
+使用独立、无历史 PhoneHW 环境的测试安装。不要清除用户数据。先在对话「＋」打开「我的应用」，点「离线计数器」，核对草稿、发送、构建、发布、桌面重开及计数保存。再检查重复启动不会多出第二个入口。出现异常时在手机 Ubuntu 检查以下状态。
 
 ```sh
 S="$HOME/.dsh/skills/phonehw-native/scripts/plugin.sh"
-
-# 检查各项环境
-sh "$S" list
 sh "$S" doctor dev
 sh "$S" doctor web
+sh "$S" list
+sh "$S" hub-status
+# 仅在完整开发包检查
 sh "$S" doctor native
 sh "$S" doctor dex
 sh "$S" doctor session
-
-# 检查并按需注册「我的应用」
-sh "$S" hub-install
-sh "$S" hub-status
 ```
 
-`registered` 表示磁盘上的注册和链接目标已核对。请从 DSH Pod 的对话「＋」实际打开「我的应用」，检查新旧会话和桌面列表是否一致。入口未更新时，重新加载插件或重启引擎，再核对。具体的技能包解压、旧独立插件迁移和资源盘点步骤见[应用包与回滚](../dsh-go/PACKAGES.md)。
+`doctor web` 检查文件与令牌是否存在，`list` 验证与页面宿主的实际通信。页面令牌与底层桥接令牌不同，禁止记录或发送令牌。仅在确认没有冲突、Kit 可用且尚未注册时，用 `sh "$S" hub-install` 补注册。旧独立插件的迁移与清理见[应用包与回滚](../dsh-go/PACKAGES.md)。
 
 ---
 

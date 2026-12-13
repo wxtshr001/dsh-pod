@@ -540,3 +540,16 @@ test('cancel before a pending wipe starts never sends it even when a render is d
   await wipe.result(new AbortController().signal)
   assert.equal(h.calls.filter(c => c.op === 'uninstall').length, 0)
 })
+
+test('first visit offers editable offline examples without publishing or sending anything', async () => {
+  const h = setup([])
+  const view = await h.show()
+  assert.doesNotMatch(JSON.stringify(view), /可回收旧版本/)
+  assert.match((await h.click('离线计数器')).insert, /计数器.*清零/)
+  assert.match((await h.click('待办清单')).insert, /待办.*本机/)
+  assert.ok(h.calls.every(c => c.op === 'list'))
+  await h.click('已归档')
+  assert.doesNotMatch(JSON.stringify(await h.show()), /离线计数器/)
+  const existing = setup([{ ...app, archived: true }])
+  assert.doesNotMatch(JSON.stringify(await existing.show()), /离线计数器/)
+})
