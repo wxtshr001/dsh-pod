@@ -24,7 +24,14 @@ description: 在对话中查找、打开或调用已安装的 PhoneHW 工具，�
 
 ## 首次使用
 
-用户只需描述目标，不要求用户先运行安装或诊断命令。先用 `doctor web` 和 `capabilities` 确认页面通道可用，再按本次任务选择工具链。网页、计数器和一般离线交互不需要 Java 或 Clang，不要先检测所有后端。完整离线开发包会在首次 `doctor` 或 `build` 时启用对应编译器。基础包默认不下载任何编译器。**宿主支持运行 DEX 不等于手机能编译 DEX**；`capabilities` 的 `tools.dex=local/bundled` 也只说明文件已找到。仅当需要从 Java 源码构建或重建 DEX 时，先跑 `sh "$S" doctor dex`（会实编一个最小探针）。失败时不声称工具链可用，不静默下载或替换；确认用户同意约 321 MB 下载并接受 [Android SDK 许可](https://developer.android.com/studio/terms) 后，勾选本机环境的「同时下载 DEX 编译工具链」，或在现有 Ubuntu 执行 `sh "$S" setup dex --accept-android-sdk-license`，安装目标固定为 `/opt/phonehw/java`。再次运行 `doctor dex` 通过后再 build。只运行预编译的 DEX 或纯 Web 工具无需下载；此可选项不安装 C/C++ 工具链。需要其他依赖时按上面的探索流程处理。
+用户只需描述目标，不要求用户先运行安装或诊断命令。先用 `doctor web` 和 `capabilities` 确认页面通道可用，再按本次任务选择工具链。网页、计数器和一般离线交互不需要 Java 或 Clang，不要先检测所有后端。完整离线开发包会在首次 `doctor` 或 `build` 时启用对应编译器。基础包初始化不会下载编译器。只运行预编译 DEX 或制作纯 Web 工具时，不询问下载。需要其他依赖时按上面的探索流程处理。
+
+### 按需启用 DEX 编译
+
+1. 只有已确定需要从 Java 源码编译 DEX 时，才跑 `sh "$S" doctor dex`。它会实编一个最小探针；能运行 DEX 或查到了工具文件，不等于能编译。探针通过就继续，不下载。
+2. 如果确认缺工具链，用 `ask_user_question` 给出可点选项「允许下载并接受 Android SDK 许可」和「暂不下载」，说明约 321 MB、至少 900 MiB 可用空间、仅用于本机，以及[许可链接](https://developer.android.com/studio/terms)。如果当前客户端不支持点选，就用普通消息等待明确答复。未获本次明确同意、拒绝或取消时均不执行安装，也不要要求用户自己跑命令。
+3. 用户明确同意后，前台执行 `sh "$S" setup dex --accept-android-sdk-license`，安装到 `/opt/phonehw/java`。不要静默重试、改源、覆盖已有工具链或改装 C/C++ 工具。失败就报告实际错误，或在用户同意后再重试；未验证通过不能报告安装成功。
+4. 安装成功后再跑一次 `sh "$S" doctor dex`。探针通过后直接继续用户原本的构建任务，无需重启 Pod。
 
 若「我的应用」未出现，先查 `hub-status`。仅在未注册且无冲突时尝试 `hub-install`，再核对注册。已有注册损坏或用户改过 Skill 时保留现场并说明问题。不要通过清除应用数据、删除工程、重装系统解决入口问题。
 

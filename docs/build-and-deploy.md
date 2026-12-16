@@ -84,7 +84,7 @@ bash dsh-go/build-local.sh debug
 DSH_POD_TOOLS=base bash dsh-go/build-local.sh debug
 ```
 
-准备 Android 本机环境时，「同时下载 DEX 编译工具链」默认关闭。勾选并接受 Android SDK 许可后，Pod 会在基础环境准备后尝试后台下载 JDK 17（ARM64）、D8 和 android.jar，约 321 MB；预留至少 900 MiB 空间。组件使用固定版本和 SHA-256 验证，实编探针过后才安装至 `/opt/phonehw/java`；失败不影响基础环境，不覆盖已有工具链。
+Android 本机环境初始化不下载编译器。Pod 的 AI 只在需要从 Java 源码构建 DEX、且 `doctor dex` 确认缺工具链时，才询问是否允许约 321 MB 的下载并接受 Android SDK 许可。明确授权后由 AI 执行安装并验证，不用用户自己跑命令。组件使用固定版本和 SHA-256 校验，至少需 900 MiB 可用空间；实编探针通过后才安装至 `/opt/phonehw/java`，不覆盖已有工具链。
 
 已安装环境可按需补装。先读 [Android SDK 许可](https://developer.android.com/studio/terms)，确认接受后运行：
 
