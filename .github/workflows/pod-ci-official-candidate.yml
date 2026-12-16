@@ -1,0 +1,125 @@
+name: DSH Pod official ARM64 release packaging
+on:
+  push:
+    branches: [dot/arm64-release-candidate]
+    paths: ['.github/workflows/pod-ci-official-candidate.yml']
+permissions:
+  contents: read
+jobs:
+  release-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8bf1dd40795860df0f213661fd824aa984a2eacb
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare runner and toolchain
+        shell: bash
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu libc6-dev-arm64-cross zstd
+          : "${ANDROID_HOME:? Android SDK is not provisioned}"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then
+            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
+          fi
+          [[ -x "$sdkmanager" ]] || { echo "::error::sdkmanager not found under $ANDROID_HOME"; exit 1; }
+          "$sdkmanager" --version
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-34' 'platforms;android-35' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'ndk;28.2.13676358'
+          git clone --depth 1 --branch 3.47.7 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          printf '%s\n' "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          df -h "$GITHUB_WORKSPACE"
+      - name: Compile and audit production configuration
+        shell: bash
+        env:
+          DSH_POD_TOOLS: base
+          DSH_POD_SOURCE_URL: 'https://github.com/wxtshr001/dsh-pod/tree/8bf1dd40795860df0f213661fd824aa984a2eacb'
+        run: |
+          set -euo pipefail
+          umask 077
+          flutter --version
+          node --test dsh-go/test/*.test.mjs
+          python3 -B -m unittest discover -s dsh-go -p test_dex_setup.py
+          git clone https://github.com/ccch1mneyyy/dsh-Go.git "$RUNNER_TEMP/dsh-upstream"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          grep -Eq '^Pkg.Revision *= *28\.2\.13676358' "$ANDROID_NDK_HOME/source.properties"
+          python3 -B dsh-go/prepare_source.py "$RUNNER_TEMP/dsh-upstream"
+          cd build/dsh-pod
+          sha256sum --quiet -c SHA256SUMS
+          # Prefer the origin servers in CI; the build still enforces pinned digests and archive signatures.
+          sed -i \
+            -e 's|https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/|https://cdimage.ubuntu.com/|' \
+            -e 's|https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports|https://ports.ubuntu.com/ubuntu-ports|' \
+            -e 's|https://mirrors.tuna.tsinghua.edu.cn/ubuntu"|https://archive.ubuntu.com/ubuntu"|' \
+            -e 's|https://npmmirror.com/mirrors/node|https://nodejs.org/dist|' \
+            upstream/runtime/build-runtime.sh
+          export DSH_POD_KEY_PROPERTIES="$RUNNER_TEMP/build-check.properties"
+          export POD_TEMP_PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -storetype PKCS12 -keystore "$RUNNER_TEMP/build-check.p12" \
+            -storepass:env POD_TEMP_PASS -keypass:env POD_TEMP_PASS -alias build-check \
+            -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Ephemeral Release Build Check'
+          printf 'storeFile=%s\nkeyAlias=build-check\nstorePassword=%s\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/build-check.p12" "$POD_TEMP_PASS" "$POD_TEMP_PASS" > "$DSH_POD_KEY_PROPERTIES"
+          (cd phonehw && bash dsh-go/build-local.sh release)
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          apk=upstream/app/build/app/outputs/flutter-apk/app-arm64-release.apk
+          unset POD_TEMP_PASS
+          cert="$(apksigner verify --verbose --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          python3 phonehw/dsh-go/audit_candidate.py . --apk "$apk" --cert-sha256 "$cert"
+          aapt dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/release-manifest.txt"
+          grep -q 'DexCallService' "$RUNNER_TEMP/release-manifest.txt"
+          grep -q ':phonehw_dex_call' "$RUNNER_TEMP/release-manifest.txt"
+          ! grep -q 'DexWitnessLauncher' "$RUNNER_TEMP/release-manifest.txt" || exit 1
+          python3 - "$apk" <<'PY_DEX'
+          import io, sys, tarfile, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              with tarfile.open(fileobj=io.BytesIO(apk.read('assets/phonehw-bootstrap.tgz')), mode='r:gz') as boot:
+                  names = set(boot.getnames())
+                  assert {'base/dex-sdk/build-dex.sh', 'base/dex-sdk/phonehw-api.jar',
+                          'skill/scripts/setup-dex.py'} <= names
+                  assert not any(p.endswith(('/d8.jar', '/android.jar', '/jdk/bin/java')) for p in names)
+          PY_DEX
+          mkdir -p "$RUNNER_TEMP/encrypted"
+          cat > "$RUNNER_TEMP/transport.crt" <<'POD_CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIERzCCAq+gAwIBAgIULIITOTtmcZ2AHFlT0Zu+Lf3M8pgwDQYJKoZIhvcNAQEL
+          BQAwMzExMC8GA1UEAwwoRFNIIFBvZCBvbmUtdXNlIG9mZmljaWFsIGJ1aWxkIHRy
+          YW5zcG9ydDAeFw0yNjEyMTYwNjI3NDJaFw0yNjEyMTkwNjI3NDJaMDMxMTAvBgNV
+          BAMMKERTSCBQb2Qgb25lLXVzZSBvZmZpY2lhbCBidWlsZCB0cmFuc3BvcnQwggGi
+          MA0GCSqGSIb3DQEBAQUAA4IBjwAwggGKAoIBgQCx3WVptwtvqD0h6VliKV8OYhDq
+          iHMDkMyLlileU7sgeP4kSM3NEAIOHfQECxwTd0mYQcmpwA5yty/wCxiwhddUg1kR
+          fikKceUOmOm+71BnpagYFZcLESaBpcb6cWOBaW8tcIApR1R0Cwj3PpL3s9Y0zp2F
+          8vIMQk9OjRf8La/axs3lmdJwaE0YocJ7tCGlVoZgJh4Cw5Jd5F0MwtXzx2uFi03l
+          rSOaiKQhtFzQ7EHPXxD2+yBuoB5NsgYdFU0DHzDegdE8+J+gP/pinA/6I60TuGT4
+          2I+RVQ9Z1y2BcT1/9Uqu8ISE+lDwfpAp3S5v0oQctmDeLV4+bK4obTbpTbJcOpJI
+          Ifr9u7KKDo+gepV+VDdBaO8JM7H/zQZAqrC6Q8BPpFeNUgXHJOKHoSq36tZwOQXL
+          GHsA5UBJmoOtU4X67i6foJo/NpYXNuWDtbJIQNAbRJl3MSuhPCPVMoNc5zyMSwYd
+          wwg3zKzsFUYPv44bBLjcz2R6OIxtB2jIv2bbOW8CAwEAAaNTMFEwHQYDVR0OBBYE
+          FEQH8ZcTickopquFMOiFyUfFn+KwMB8GA1UdIwQYMBaAFEQH8ZcTickopquFMOiF
+          yUfFn+KwMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggGBACUitocm
+          b9obYxyc7eYcU2AvAO83b+PWT2hBocQVRSPhG6Vtumv5kLE+vqVctuM1pENwYBH3
+          gXgCxHvxMugOInk6UBlcVJMt4ml8kix9LOuHiv2sCm0kdWcvh1nSnETyD+kj5zXQ
+          9fH6WDMorwjqxpxitv4wpYJucPEsopZg2OFQLRyH4QxpXUGWbVdBYuTCr3Yxglzd
+          vBeTuvwz8PWckJh/NY6w0dyTOfz4fpsDoKiE8fIKvGeq1X3fhJ/159ECPgTS8r2+
+          ntIUt/MxRI1UkaYRM39qnd2RKw8iByUdQNcy2ehQGLz7ihYDmBZpsh0Kt2RTAOj0
+          CtYQTA4ltQCMmcz8UU7Jxxe+FRtcCWMiQ1X4duzme8I0RPi5IcVWchxm5lYdaqGL
+          IynvL+9KoY8frfGtfGfOYyjFpOWx17Ksmvzi8o+aACjRaqc2FWDnebEkWwNKW55v
+          9Huc5mezJNe2g1JbgkOPtoymGq6VV9abnVKAyXPfQf770vCPCkMPQByUrQ==
+          -----END CERTIFICATE-----
+          POD_CERT
+          openssl cms -encrypt -binary -aes-256-gcm -in "$apk" -outform DER \
+            -out "$RUNNER_TEMP/encrypted/DSH-Pod-release-candidate.cms" "$RUNNER_TEMP/transport.crt"
+          (cd "$RUNNER_TEMP/encrypted" && sha256sum DSH-Pod-release-candidate.cms > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dsh-pod-official-stage-encrypted
+          path: ${{ runner.temp }}/encrypted
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
