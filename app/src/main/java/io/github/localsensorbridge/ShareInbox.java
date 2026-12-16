@@ -19,6 +19,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import io.github.localsensorbridge.SensorServer.ApiException;
 
 /** The only exported component for incoming file shares. Does not open a stream before approval. */
 public final class ShareInbox extends Activity {
