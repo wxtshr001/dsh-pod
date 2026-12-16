@@ -25,11 +25,16 @@ jobs:
         shell: bash
         run: |
           df -h "$GITHUB_WORKSPACE"
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
           sudo apt-get update
           sudo apt-get install -y gcc-aarch64-linux-gnu libc6-dev-arm64-cross zstd
-          command -v sdkmanager
-          sdkmanager --install 'platforms;android-34' 'platforms;android-35' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'ndk;28.2.13676358'
+          : "${ANDROID_HOME:? Android SDK is not provisioned}"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then
+            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
+          fi
+          [[ -x "$sdkmanager" ]] || { echo "::error::sdkmanager not found under $ANDROID_HOME"; exit 1; }
+          "$sdkmanager" --version
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-34' 'platforms;android-35' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'ndk;28.2.13676358'
           git clone --depth 1 --branch 3.47.7 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           printf '%s\n' "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
           df -h "$GITHUB_WORKSPACE"
