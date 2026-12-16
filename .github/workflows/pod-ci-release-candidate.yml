@@ -1,4 +1,4 @@
-name: Pod main ARM64 Release candidate
+name: Pod ARM64 Release self-test
 on:
   push:
     branches: [dot/arm64-release-candidate]
@@ -46,6 +46,20 @@ jobs:
           flutter --version
           node --test dsh-go/test/*.test.mjs
           git clone https://github.com/ccch1mneyyy/dsh-Go.git "$RUNNER_TEMP/dsh-upstream"
+          # Change the package ID only in the throwaway checkout, before source export.
+          python3 - <<'PY_ID'
+          from pathlib import Path
+          p = Path("dsh-go/pod_identity.py")
+          s = p.read_text()
+          old = 'APP_ID = "io.github.dshpod.app"'
+          assert s.count(old) == 1
+          s = s.replace(old, 'APP_ID = "io.github.dshpod.app.releasetest"')
+          old = 'NAME = "DSH Pod"'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, 'NAME = "DSH Pod Release Test"'))
+          PY_ID
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          grep -Eq '^Pkg.Revision *= *28\.2\.13676358' "$ANDROID_NDK_HOME/source.properties"
           python3 -B dsh-go/prepare_source.py "$RUNNER_TEMP/dsh-upstream"
           cd build/dsh-pod
           sha256sum --quiet -c SHA256SUMS
@@ -56,10 +70,18 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Ephemeral Release Build Check'
           printf 'storeFile=%s\nkeyAlias=build-check\nstorePassword=%s\nkeyPassword=%s\n' \
             "$RUNNER_TEMP/build-check.p12" "$POD_TEMP_PASS" "$POD_TEMP_PASS" > "$DSH_POD_KEY_PROPERTIES"
-          unset POD_TEMP_PASS
           (cd phonehw && bash dsh-go/build-local.sh release)
           export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
           apk=upstream/app/build/app/outputs/flutter-apk/app-arm64-release.apk
+          zipalign -P 16 -f 4 "$apk" "$RUNNER_TEMP/aligned-release.apk"
+          apksigner sign --ks "$RUNNER_TEMP/build-check.p12" --ks-key-alias build-check \
+            --ks-pass env:POD_TEMP_PASS --key-pass env:POD_TEMP_PASS --min-sdk-version 23 \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --v4-signing-enabled false --out "$RUNNER_TEMP/DSH-Pod-Release-Test-arm64.apk" "$RUNNER_TEMP/aligned-release.apk"
+          unset POD_TEMP_PASS
+          apk="$RUNNER_TEMP/DSH-Pod-Release-Test-arm64.apk"
+          apksigner verify --verbose --print-certs --min-sdk-version 23 "$apk" | tee "$RUNNER_TEMP/signatures.txt"
+          for v in 1 2 3; do grep -E "^Verified using v$v scheme .*: true$" "$RUNNER_TEMP/signatures.txt"; done
           cert="$(apksigner verify --verbose --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
           python3 phonehw/dsh-go/audit_candidate.py . --apk "$apk" --cert-sha256 "$cert"
           aapt dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/release-manifest.txt"
@@ -95,11 +117,11 @@ jobs:
           -----END CERTIFICATE-----
           POD_CERT
           openssl cms -encrypt -binary -aes-256-gcm -in "$apk" -outform DER \
-            -out "$RUNNER_TEMP/encrypted-release/dsh-pod-release-build.cms" "$RUNNER_TEMP/transport.crt"
-          (cd "$RUNNER_TEMP/encrypted-release" && sha256sum dsh-pod-release-build.cms > SHA256SUMS)
+            -out "$RUNNER_TEMP/encrypted-release/dsh-pod-release-test.cms" "$RUNNER_TEMP/transport.crt"
+          (cd "$RUNNER_TEMP/encrypted-release" && sha256sum dsh-pod-release-test.cms > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: dsh-pod-release-encrypted
+          name: dsh-pod-release-test-encrypted
           path: ${{ runner.temp }}/encrypted-release
           retention-days: 3
           compression-level: 0
