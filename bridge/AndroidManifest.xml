@@ -69,6 +69,8 @@
         <activity android:name="io.github.localsensorbridge.PluginPage" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+            <service android:name="io.github.localsensorbridge.DexCallService"
+            android:exported="false" android:process=":phonehw_dex_call" />
     </application>
 </manifest>
 

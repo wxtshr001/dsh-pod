@@ -64,7 +64,7 @@ cd "$dir"
 - 核对 `.phonehw/history/<version>.json` 的 sha256 与当前 status 的 versions[current]。source 是打包时的 Git 记录，先用 `git cat-file -e "$commit^{commit}"` 确认提交仍在。记录缺失、工作区不干净、提交已淘汰或 DEX/SO 的 buildVerified 不为 true 时，不假定可从该提交精确恢复。buildVerified 仅表示默认构建缓存的输入及产物摘要与本次打包相符。
 - 页面离线运行，禁止内联脚本、内联样式、外网和 `iframe`。启动时读取数据并绑定事件，核心内容就绪后再调用一次 `PhoneHW.ready()`（可选同步 `window.phonehwHealthCheck`，2.1 秒内未就绪则发布失败）；候选自测不访问硬件或写入正式数据。用 `PhoneHW.close()` 返回。
 - 普通托管项目无需 Cordis 文件；首次和更新都用 `sh "$S" build && sh "$S" publish`（`install` 对普通项目也只发布）。DSH Go 的统一入口叫「我的应用」（原「手机工具」）。已配置 DSH web profile、Kit 和 dsh 命令时，托管发布会尝试注册统一入口。用 `sh "$S" hub-status` 核对注册，部署或修复入口时用 `sh "$S" hub-install`，然后在对话「＋」中验证。仅在明确需要独立加号入口时加 `--plugin` 并用 `install` 注册。
-- 默认 `build` 按模块复用缓存；也可自行构建符合 Android ABI 的 `backend.so` 或 `backend.dex` 后直接 `publish`。`sh "$S" check` 仅做离线文件与清单校验，不能代替真机验证。
+- 默认 `build` 按模块复用缓存；也可自行构建符合 Android ABI 的 `backend.so` 或 `backend.dex` 后直接 `publish`。 两个独立 DEX 或前台会话与单次调用并行，见 [Runtime 6 多 DEX](references/multi-dex.md)。`sh "$S" check` 仅做离线文件与清单校验，不能代替真机验证。
 - 更新前运行 `sh "$S" status`，提升 `package.json` 的三段式 `version`，带 `PHONEHW_EXPECTED_REVISION="$revision"` 发布；冲突或 `host_timeout` 时重新核对 `status` 确认副作用，禁止盲目覆盖或重试。`rollback` 试启动指定旧版，旧内联包（无 `phonehw` 或 schema 1）保持原 `install`/`open` 方式。
 - **验收**：自行选择合适手段（样本数据、脚本单测、`status`/`logs`/`inspect`/`diagnose`、截图、真机操作），**构建通过或页面打开不等于业务功能正确**。交付时用通俗语言说明打开位置、功能范围、需授权项及已测/待验证部分。
 

@@ -15,7 +15,14 @@ final class DexRunner {
     private final byte[] code;
     private final String entry;
 
+    private final Class<? extends DexService> slot;
+
     DexRunner(JSONObject spec, byte[] managed) throws Exception {
+        this(spec, managed, false);
+    }
+
+    DexRunner(JSONObject spec, byte[] managed, boolean parallel) throws Exception {
+        slot = parallel ? DexCallService.class : DexService.class;
         entry = spec.getString("entry");
         if (spec.getInt("abi") != 1 || entry.length() > 200 ||
                 !entry.matches("[a-zA-Z_$][a-zA-Z0-9_$]*(\\.[a-zA-Z_$][a-zA-Z0-9_$]*)*"))
@@ -70,7 +77,7 @@ final class DexRunner {
 
         void start() {
             try {
-                bound = context.bindService(new Intent(context, DexService.class), this, Context.BIND_AUTO_CREATE);
+                bound = context.bindService(new Intent(context, slot), this, Context.BIND_AUTO_CREATE);
                 if (bound) main.postDelayed(timeout, 10000);
                 else finish("dex_service_unavailable", null);
             } catch (RuntimeException failure) {
