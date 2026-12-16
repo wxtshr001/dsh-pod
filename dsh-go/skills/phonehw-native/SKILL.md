@@ -26,6 +26,12 @@ description: 在对话中查找、打开或调用已安装的 PhoneHW 工具，�
 
 用户只需描述目标，不要求用户先运行安装或诊断命令。先用 `doctor web` 和 `capabilities` 确认页面通道可用，再按本次任务选择工具链。网页、计数器和一般离线交互不需要 Java 或 Clang，不要先检测所有后端。完整离线开发包会在首次 `doctor` 或 `build` 时启用对应编译器。基础包默认不下载任何编译器。**宿主支持运行 DEX 不等于手机能编译 DEX**；`capabilities` 的 `tools.dex=local/bundled` 也只说明文件已找到。仅当需要从 Java 源码构建或重建 DEX 时，先跑 `sh "$S" doctor dex`（会实编一个最小探针）。失败时不声称工具链可用，不静默下载或替换；确认用户同意约 321 MB 下载并接受 [Android SDK 许可](https://developer.android.com/studio/terms) 后，勾选本机环境的「同时下载 DEX 编译工具链」，或在现有 Ubuntu 执行 `sh "$S" setup dex --accept-android-sdk-license`，安装目标固定为 `/opt/phonehw/java`。再次运行 `doctor dex` 通过后再 build。只运行预编译的 DEX 或纯 Web 工具无需下载；此可选项不安装 C/C++ 工具链。需要其他依赖时按上面的探索流程处理。
 
+### 准备 C 原生编译工具链
+
+- 只有需要从源码编译 C 插件 `.so` 或 native session 时才跑 `sh "$S" doctor native`。纯 Web、DEX 或正常运行现成的原生插件，不因此安装 Clang。
+- 装了本地离线开发包时，`doctor native` 会自动启用随引擎提供的 ARM64 Clang 18、LLD 和 Android ARM64 API 31 sysroot，入口是 `/opt/phonehw/toolchain/cc`。已有本地工具链优先，不联网、不覆盖。通过实编 ARM64 ELF `.so` 后再 `build`；这一步不是宿主运行验收。
+- 基础 Release 没有这套 Clang，当前没有 `setup native` 下载入口。确实需要本机编译时，请说明需要含 native 或 full 工具链的本地开发包，不要让 AI 安装桌面版 NDK，或把 Ubuntu 默认 Clang 编出的 Linux ELF 当成 Android 插件。准备 APK 的构建机可用 `DSH_POD_TOOLS=native bash dsh-go/build-local.sh debug` 只打原生工具，或用 `full` 同时打 Java/D8。现有原生基础包只验证 C，不承诺通用 C++ 或 `libc++` 支持。
+
 若「我的应用」未出现，先查 `hub-status`。仅在未注册且无冲突时尝试 `hub-install`，再核对注册。已有注册损坏或用户改过 Skill 时保留现场并说明问题。不要通过清除应用数据、删除工程、重装系统解决入口问题。
 
 ## 能力发现

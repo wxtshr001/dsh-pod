@@ -17,22 +17,39 @@ class BuildDefaults(unittest.TestCase):
     def test_offline_tools_by_build_mode(self):
         script = (HERE / "build-local.sh").read_text()
         selection = script[script.index("unset PHONEHW_BUNDLED_TOOLS"):].split("esac", 1)[0] + "esac"
-        for mode, override, expected in [
-            ("debug", "", "full"), ("debug", "base", "base"),
-            ("debug", "full", "full"), ("release", "", "base"),
-            ("release", "full", "blocked"), ("debug", "invalid", "blocked"),
+        pack = script[script.index('if [[ "$tools" != base ]]; then'):script.index('cd "$host"')]
+        for mode, override, expected, calls in [
+            ("debug", "", "full", ["build.sh", "package.sh"]),
+            ("debug", "base", "base", []),
+            ("debug", "native", "native", ["build.sh"]),
+            ("debug", "full", "full", ["build.sh", "package.sh"]),
+            ("release", "", "base", []),
+            ("release", "full", "blocked", []),
+            ("release", "native", "blocked", []),
+            ("debug", "invalid", "blocked", []),
         ]:
             with self.subTest(mode=mode, override=override):
                 result = subprocess.run(
-                    ["bash", "-ec", "bash() { :; }\n" + selection +
-                     '\nif [[ -n "$PHONEHW_BUNDLED_TOOLS" ]]; then echo full; else echo base; fi'],
-                    env=dict(os.environ, mode=mode, DSH_POD_TOOLS=override),
+                    ["bash", "-ec", 'bash() { printf "%s\\n" "${1##*/}"; }\n' + selection +
+                     "\n" + pack + 'printf "%s\\n" "${PHONEHW_BUNDLED_PROFILE:-base}"'],
+                    env=dict(os.environ, mode=mode, DSH_POD_TOOLS=override, ANDROID_HOME="/test/sdk"),
                     capture_output=True, text=True)
                 if expected == "blocked":
                     self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, "")
                 else:
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual(result.stdout.strip(), expected)
+                    self.assertEqual(result.stdout.splitlines(), calls + [expected])
+
+
+    @unittest.skipIf(os.name == "nt", "requires Bash and GNU realpath")
+    def test_native_toolchain_requires_target_sysroot_before_fetch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "incomplete-sysroot"
+            result = subprocess.run(["bash", HERE.parent / "plugins/toolchain/build.sh"],
+                env=dict(os.environ, NDK_SYSROOT=str(missing)), capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(str(missing / "usr/include/stdio.h"), result.stderr)
 
 
 class FirstUse(unittest.TestCase):
@@ -83,14 +100,28 @@ class FirstUse(unittest.TestCase):
         self.assertNotEqual(subprocess.run(check, capture_output=True).returncode, 0)
         self.assertFalse((self.base / "toolchain").is_symlink())
         (tools / "toolchain").mkdir(parents=True)
-        (tools / "toolchain/cc").write_text("echo bundled")
-        self.assertEqual(subprocess.check_output(check).strip(), b"bundled")
-        self.assertEqual(subprocess.check_output(check).strip(), b"bundled")
+        # Fixture compiler: emit an ELF header with a controlled ABI through the same -o argument.
+        compiler = """#!/bin/sh
+while [ "$1" != -o ]; do shift; done
+node -e 'const b=Buffer.alloc(64); b.writeUInt32BE(0x7f454c46,0); b[4]=2; b[5]=1;
+b.writeUInt16LE(3,16); b.writeUInt16LE(MACHINE,18);
+require("node:fs").writeFileSync(process.argv[1],b)' "$2"
+"""
+        (tools / "toolchain/cc").write_text(compiler.replace("MACHINE", "183"))
+        expected = b"Native C compilation verified: ARM64 ELF .so"
+        self.assertEqual(subprocess.check_output(check).strip(), expected)
+        self.assertEqual(subprocess.check_output(check).strip(), expected)
         self.assertFalse((self.base / "java").exists())
         (self.base / "toolchain").unlink()
         (self.base / "toolchain").mkdir()
-        (self.base / "toolchain/cc").write_text("echo custom")
-        self.assertEqual(subprocess.check_output(check).strip(), b"custom")
+        local = self.base / "toolchain/cc"
+        local.write_text(compiler.replace("MACHINE", "62"))
+        wrong_abi = subprocess.run(check, capture_output=True)
+        self.assertNotEqual(wrong_abi.returncode, 0)
+        self.assertIn(b"did not produce an ARM64 ELF", wrong_abi.stderr)
+        self.assertFalse((self.base / "toolchain").is_symlink())
+        local.write_text("echo compiler-version-only")
+        self.assertNotEqual(subprocess.run(check, capture_output=True).returncode, 0)
 
     @unittest.skipUnless(os.environ.get("DSH_POD_UPSTREAM"), "requires pinned upstream")
     def test_optional_tools_invalidate_runtime_and_use_engine_layer(self):
@@ -109,6 +140,27 @@ class FirstUse(unittest.TestCase):
         self.assertIn('sha256 "$PHONEHW_BUNDLED_TOOLS/phonehw-java-arm64.tar.gz"', script)
         if os.name == "posix":
             subprocess.run(["bash", "-n", runtime / "build-runtime.sh"], check=True)
+            # Invoke the real staged archive-selection stanza with stale Java data beside the C kit.
+            parts = self.root / "bundled"
+            parts.mkdir()
+            source = self.root / "mock-tools"
+            (source / "java/jdk/bin").mkdir(parents=True)
+            (source / "cc").write_text("mock compiler")
+            for path in ("java/build-dex.sh", "java/phonehw-api.jar", "java/jdk/bin/javac"):
+                (source / path).write_text("mock Java tool")
+            subprocess.run(["tar", "-czf", parts / "arm.tar.gz", "-C", source, "cc"], check=True)
+            subprocess.run(["tar", "-czf", parts / "phonehw-java-arm64.tar.gz", "-C", source, "java"], check=True)
+            begin = script.index("  unset PHONEHW_ENGINE_TOOLS")
+            end = script.index("  # -- runtimeVersion:", begin)
+            body = 'run() {\n' + script[begin:end] + '\nfind "$PHONEHW_ENGINE_TOOLS" -type f -printf "%P\\n" | sort; }; run'
+            for profile, expected in [("native", ["toolchain/cc"]),
+                    ("full", ["java/build-dex.sh", "java/jdk/bin/javac", "java/phonehw-api.jar", "toolchain/cc"])]:
+                with self.subTest(profile=profile):
+                    files = subprocess.check_output(["bash", "-ec", body], text=True, env=dict(
+                        os.environ, work=str(self.root), PHONEHW_BUNDLED_TOOLS=str(parts),
+                        PHONEHW_BUNDLED_PROFILE=profile)).splitlines()
+                    self.assertEqual(files, expected)
+
 
     def test_clean_install_retry_and_upgrade(self):
         self.install()

@@ -81,16 +81,24 @@ def stage_toolchains(root):
     export PHONEHW_ENGINE_TOOLS
     mkdir -p "$PHONEHW_ENGINE_TOOLS/toolchain"
     tar -xzf "$PHONEHW_BUNDLED_TOOLS/arm.tar.gz" -C "$PHONEHW_ENGINE_TOOLS/toolchain"
-    tar -xzf "$PHONEHW_BUNDLED_TOOLS/phonehw-java-arm64.tar.gz" -C "$PHONEHW_ENGINE_TOOLS"
-    local tool
-    for tool in toolchain/cc java/build-dex.sh java/phonehw-api.jar java/jdk/bin/javac; do
-      [[ -s "$PHONEHW_ENGINE_TOOLS/$tool" ]] || die "Missing PhoneHW tool: $tool"
-    done
+    [[ -s "$PHONEHW_ENGINE_TOOLS/toolchain/cc" ]] || die "Missing PhoneHW native compiler wrapper"
+    case "${PHONEHW_BUNDLED_PROFILE:-full}" in
+      native) ;;
+      full)
+        tar -xzf "$PHONEHW_BUNDLED_TOOLS/phonehw-java-arm64.tar.gz" -C "$PHONEHW_ENGINE_TOOLS"
+        local tool
+        for tool in java/build-dex.sh java/phonehw-api.jar java/jdk/bin/javac; do
+          [[ -s "$PHONEHW_ENGINE_TOOLS/$tool" ]] || die "Missing PhoneHW tool: $tool"
+        done ;;
+      *) die "Unknown PhoneHW offline profile" ;;
+    esac
   fi
 
 """ + marker).replace(checksum, """      if [[ -n "${PHONEHW_ENGINE_TOOLS:-}" ]]; then
         sha256 "$PHONEHW_BUNDLED_TOOLS/arm.tar.gz"
-        sha256 "$PHONEHW_BUNDLED_TOOLS/phonehw-java-arm64.tar.gz"
+        if [[ "${PHONEHW_BUNDLED_PROFILE:-full}" == full ]]; then
+          sha256 "$PHONEHW_BUNDLED_TOOLS/phonehw-java-arm64.tar.gz"
+        fi
       fi
 """ + checksum)
     assembly = assembly.replace(engine, """    if os.environ.get("PHONEHW_ENGINE_TOOLS"):

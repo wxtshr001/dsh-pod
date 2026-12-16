@@ -16,7 +16,7 @@ activate_tool() {
             echo 'DEX runtime support does not imply a compiler. Tools are missing at /opt/phonehw/java.' >&2
             echo 'After your approval and SDK license acceptance: plugin.sh setup dex --accept-android-sdk-license' >&2
         else
-            echo "PhoneHW $1 unavailable in this build. Web tools still work. Use the offline development kit for this feature." >&2
+            echo "Missing ARM64 Android Clang/LLD toolchain at $target. Use a Pod native/full offline debug build. Do not install a desktop NDK in phone Ubuntu." >&2
         fi
         return 1
     fi
@@ -29,13 +29,32 @@ shared_doctor() {
     test -x "$base/page"
 }
 doctor_native() {
-    shared_doctor
-    activate_tool toolchain
-    command -v sha256sum >/dev/null
+    shared_doctor || return 1
+    activate_tool toolchain || return 1
+    command -v sha256sum >/dev/null || return 1
     for file in "$base/toolchain/cc" "$base/phonehw_plugin.h"; do
         test -s "$file" || { echo "Missing $file" >&2; exit 1; }
     done
-    sh "$base/toolchain/cc" --version
+    # A compiler version alone does not prove the sysroot or linker works.
+    (
+        work=$(mktemp -d) || exit 1
+        trap 'rm -rf -- "$work"' EXIT
+        printf '%s\n' '#include "phonehw_plugin.h"' '#include <stdio.h>' \
+            'int phonehw_call(const PhoneHost *host, const char *input, char *out, unsigned size) {' \
+            '  if (host->abi != PHONEHW_PLUGIN_ABI) return 1;' \
+            '  int n = snprintf(out, size, "%s", input);' \
+            '  return n < 0 || (unsigned)n >= size;' '}' > "$work/probe.c" || exit 1
+        sh "$base/toolchain/cc" -I"$base" -Wall -Wextra -Werror -O2 -shared -fPIC "$work/probe.c" -o "$work/probe.so" || exit 1
+        node -e '
+            const b = require("node:fs").readFileSync(process.argv[1])
+            if (b.length < 64 || b.readUInt32BE(0) !== 0x7f454c46 ||
+                b[4] !== 2 || b[5] !== 1 || b.readUInt16LE(16) !== 3 || b.readUInt16LE(18) !== 183) {
+                console.error("Native compile probe did not produce an ARM64 ELF shared object")
+                process.exit(1)
+            }
+        ' "$work/probe.so" || exit 1
+        echo "Native C compilation verified: ARM64 ELF .so"
+    )
 }
 doctor_dex() {
     shared_doctor

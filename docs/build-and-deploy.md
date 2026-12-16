@@ -78,11 +78,22 @@ bash dsh-go/build-local.sh debug
 
 ### 4.2 选择开发能力
 
-本地调试包默认内置 Java、D8、Clang 和 NDK 编译所需文件。手机首次编译直接使用随包文件，无需另行下载安装。正式构建仍使用基础包。若只需脚本和离线网页工具，可显式选择精简调试包。
+本地 Debug 默认 `full`，普通 Release 固定使用 `base`。在导出的源码快照的 `phonehw/` 中构建：
 
 ```bash
-DSH_POD_TOOLS=base bash dsh-go/build-local.sh debug
+DSH_POD_TOOLS=base   bash dsh-go/build-local.sh debug  # 不内置编译器
+DSH_POD_TOOLS=native bash dsh-go/build-local.sh debug  # 仅 ARM64 Clang/LLD + Android API 31 sysroot
+DSH_POD_TOOLS=full   bash dsh-go/build-local.sh debug  # native + Java/D8/Android API
 ```
+
+原生工具由构建机从固定版本和 SHA-256 校验的 Ubuntu 24.04 ARM64 软件包及 NDK 27 sysroot 生成。单独重建归档可在构建机执行：
+
+```bash
+NDK_SYSROOT="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot" \
+  bash plugins/toolchain/build.sh
+```
+
+`NDK_SYSROOT` 指向 sysroot 目录而不是 `usr/`。手机不会运行桌面 NDK 的编译器；它使用离线包内的 ARM64 Clang/LLD。手机端 `sh "$S" doctor native` 会启用随包工具并实编 ARM64 `.so`，不联网。通过后可用 C 模板构建；还要实际启动插件才能确认宿主加载和运行正常。现有工具链不包含通用 C++ 运行库支持。
 
 准备 Android 本机环境时，「同时下载 DEX 编译工具链」默认关闭。勾选并接受 Android SDK 许可后，Pod 会在基础环境准备后尝试后台下载 JDK 17（ARM64）、D8 和 android.jar，约 321 MB；预留至少 900 MiB 空间。组件使用固定版本和 SHA-256 验证，实编探针过后才安装至 `/opt/phonehw/java`；失败不影响基础环境，不覆盖已有工具链。
 
@@ -96,7 +107,7 @@ sh "$S" doctor dex
 
 后台下载的结果可从 `/var/lib/dsh-app/phonehw-dex-setup.log` 查看。预编译 DEX 的运行、纯网页工具和 C/C++ 工具链不受这个选项影响。
 
-完整工具链只用于本地调试，需要 Linux 的 `dpkg-deb`、Android SDK 36、Build Tools 36.0.0、NDK 27.2 和可访问的 Ubuntu ARM64 软件镜像。使用 [Clang 打包脚本](../plugins/toolchain/build.sh) 和 [Java 打包脚本](../plugins/java/package.sh)，在**构建机**下载并校验依赖。工具随引擎层安装，首次检查或构建对应任务时启用，已有本地安装优先。该模式会增加包体和磁盘占用，不应用于公开发行。
+内置工具链配置仅用于本地调试，不用于公开发行。构建需要 Linux 的 `dpkg-deb`、Android SDK 36、Build Tools 36.0.0、NDK 27.2 和可访问的 Ubuntu ARM64 软件镜像。使用 [Clang 打包脚本](../plugins/toolchain/build.sh) 和 [Java 打包脚本](../plugins/java/package.sh)，在**构建机**下载并校验依赖。工具随引擎层安装，首次检查或构建对应任务时启用，已有本地安装优先。该模式会增加包体和磁盘占用，不应用于公开发行。
 
 ### 4.3 全新安装检查
 

@@ -12,6 +12,16 @@ esac
 [[ -f "$host/app/lib/state/pod_info.dart" ]] || { echo 'Use prepared sources' >&2; exit 1; }
 : "${ANDROID_HOME:?Set ANDROID_HOME to an SDK with NDK 27.2.12479018}"
 unset DSH_SIDE_BUILD DSH_RUN_BUILD
+# Private offline development kit. Never silently redistribute Android SDK components.
+unset PHONEHW_BUNDLED_TOOLS PHONEHW_BUNDLED_PROFILE
+tools="${DSH_POD_TOOLS:-}"
+if [[ -z "$tools" ]]; then
+  if [[ "$mode" == debug ]]; then tools=full; else tools=base; fi
+fi
+case "$tools:$mode" in
+  base:*|native:debug|full:debug) ;;
+  *) echo 'Use DSH_POD_TOOLS=base for release; debug also supports native or full' >&2; exit 2 ;;
+esac
 # Build native payloads from this snapshot. Do not copy a previous host's build directory.
 bash gradlew :bridge:assembleRelease
 mkdir -p build
@@ -34,22 +44,13 @@ output = stage_bridge(Path(sys.argv[1]))
 bundle(output / "assets", Path("build"), dex_api=Path("build/phonehw-api.jar"))
 PY
 tar --exclude=__pycache__ -czf build/phonehw-native.tar.gz -C dsh-go/skills phonehw-native
-# Private offline development kit. Never silently redistribute Android SDK components.
-unset PHONEHW_BUNDLED_TOOLS
-tools="${DSH_POD_TOOLS:-}"
-if [[ -z "$tools" ]]; then
-  if [[ "$mode" == debug ]]; then tools=full; else tools=base; fi
-fi
-case "$tools" in
-  base) ;;
-  full)
-    [[ "$mode" == debug ]] || { echo 'Full tools are for local debug builds only' >&2; exit 2; }
-    NDK_SYSROOT="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot" bash plugins/toolchain/build.sh
+if [[ "$tools" != base ]]; then
+  NDK_SYSROOT="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot" bash plugins/toolchain/build.sh
+  if [[ "$tools" == full ]]; then
     PHONEHW_SDK="$ANDROID_HOME" bash plugins/java/package.sh
-    export PHONEHW_BUNDLED_TOOLS="$PWD/build"
-    ;;
-  *) echo 'DSH_POD_TOOLS must be base or full' >&2; exit 2 ;;
-esac
+  fi
+  export PHONEHW_BUNDLED_TOOLS="$PWD/build" PHONEHW_BUNDLED_PROFILE="$tools"
+fi
 cd "$host"
 bash runtime/build-runtime.sh arm64-v8a
 python3 -I tooling/check_runtime_bundle.py arm64
