@@ -1,0 +1,4 @@
+body { font: 1rem system-ui; max-width: 40rem; padding: 1rem; margin: auto; }
+button { margin: 0.3rem; padding: 0.6rem; }
+
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -1,0 +1,17 @@
+{
+  "name": "phonehw-multi-dex-witness",
+  "version": "1.0.0",
+  "phonehw": {
+    "schema": 3,
+    "minRuntime": 6,
+    "title": "双 DEX 并行实测",
+    "dataVersion": 1,
+    "ui": {"entry": "index.html"},
+    "permissions": [],
+    "modules": [
+      {"id": "observe", "type": "dex", "mode": "session", "entry": "local.plugin.Main", "abi": 1},
+      {"id": "query", "type": "dex", "mode": "oneshot", "entry": "local.plugin.Main", "abi": 1}
+    ],
+    "actions": [{"id": "query", "module": "query", "description": "验证单次执行槽"}]
+  }
+}

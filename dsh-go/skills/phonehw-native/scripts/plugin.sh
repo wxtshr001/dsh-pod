@@ -112,15 +112,17 @@ build_native() {
     sha256sum backend.so
 }
 build_dex() {
-    test -d java || { echo 'Missing java/ for default build' >&2; exit 1; }
+    src=${1:-java}
+    out=${2:-backend.dex}
+    test -d "$src" && test ! -L "$src" || { echo "Missing or unsafe $src for default build" >&2; exit 1; }
     activate_tool java
     test -s "$base/java/build-dex.sh" || { echo "Missing $base/java/build-dex.sh" >&2; exit 1; }
-    if node "$skill/scripts/cache.mjs" check dex backend.dex >/dev/null 2>&1; then
-        echo 'Build cache hit: dex'
+    if node "$skill/scripts/cache.mjs" check dex "$out" >/dev/null 2>&1; then
+        echo "Build cache hit: dex ($out)"
         return
     fi
-    sh "$base/java/build-dex.sh" java backend.dex
-    node "$skill/scripts/cache.mjs" mark dex backend.dex >/dev/null 2>&1 || :
+    sh "$base/java/build-dex.sh" "$src" "$out"
+    node "$skill/scripts/cache.mjs" mark dex "$out" >/dev/null 2>&1 || :
 }
 case "${1:-}" in
     deps) shift; python3 -I "$skill/scripts/deps.py" "$@" ;;
@@ -217,6 +219,17 @@ JS
         pwd ;;
     build)
         type=$(project_type)
+        if node -e 'const s=require("./package.json").phonehw;process.exit(s?.schema===3&&s.minRuntime===6?0:1)'; then
+            ids=$(release dex-build-plan)
+            case "$type" in native|hybrid) build_native ;; esac
+            test ! -L modules || exit 1
+            for id in $ids; do
+                test ! -L "modules/$id" || exit 1
+                build_dex "modules/$id/java" "modules/$id/backend.dex"
+            done
+            node --check ui.js
+            exit
+        fi
         case "$type" in
             native) build_native ;;
             dex) build_dex ;;

@@ -460,10 +460,16 @@ class PluginRunner {
     JSONObject runManaged(Path file, String digest, String input, Consumer<String> error) throws Exception { throw new AssertionError(); }
 }
 class DexRunner {
-    DexRunner(JSONObject config, byte[] bytes) throws Exception {
+    private final String marker;
+    private final boolean parallel;
+    DexRunner(JSONObject config, byte[] bytes, boolean parallel) throws Exception {
+        this.parallel = parallel;
+        marker = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
         assert config.getString("entry").equals("local.plugin.Main") && config.getInt("abi") == 1;
         if (!config.getString("sha256").equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))))
             throw new SensorServer.ApiException(400, "plugin_digest_mismatch");
     }
-    JSONObject invoke(Context context, String input) { return new JSONObject().put("output", input); }
+    JSONObject invoke(Context context, String input) {
+        return new JSONObject().put("output", input).put("marker", marker).put("parallel", parallel);
+    }
 }

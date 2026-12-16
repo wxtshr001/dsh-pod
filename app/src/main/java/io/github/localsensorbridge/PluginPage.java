@@ -50,7 +50,8 @@ public final class PluginPage extends Activity {
         volatile PluginPage activity;
         boolean ir, nativeCall, session, microphone, camera, webCamera, webMicrophone, filesPick, haptic, dexSession, bluetooth, dexCamera, wasm, modelFiles;
         boolean sensors, location, systemActions;
-        DexRunner dex;
+        DexRunner dex, sessionDex;
+        final java.util.Map<String, DexRunner> dexCalls = new java.util.HashMap<>();
         PluginRunner runner;
         byte[] library;
         String sha256;
@@ -100,16 +101,33 @@ public final class PluginPage extends Activity {
                     }
                     case "dex.call", "dex.session" -> {
                         if (runner == null) throw new ApiException(403, "plugins_disabled");
+                        if (spec.has("dexModules") && release != null) break;
                         dexSession = "dex.session".equals(caps.getString(i));
                         if (dexSession && release == null) throw new ApiException(403, "managed_session_required");
                         if (release == null && spec.has("native") || !spec.has("dex"))
                             throw new ApiException(400, "invalid_dex_spec");
-                        dex = new DexRunner(spec.getJSONObject("dex"), release == null ? null : release.dexCode);
+                        DexRunner target = release == null ? new DexRunner(spec.getJSONObject("dex"), null) :
+                                release.pageDex.get("dex");
+                        if (dexSession) sessionDex = target;
+                        else dex = target;
                     }
                     default -> throw new ApiException(403, "unsupported_capability");
                 }
             }
-            if (spec.has("dex") && (dex == null || release == null && (nativeCall || ir)))
+            if (spec.has("dexModules")) {
+                if (release == null) throw new ApiException(403, "managed_page_required");
+                JSONObject modules = spec.getJSONObject("dexModules");
+                for (java.util.Iterator<String> it = modules.keys(); it.hasNext();) {
+                    String id = it.next();
+                    DexRunner target = release.pageDex.get(id);
+                    if (target == null) throw new ApiException(400, "invalid_dex_spec");
+                    if ("session".equals(modules.getString(id))) sessionDex = target;
+                    else dexCalls.put(id, target);
+                }
+                dexSession = sessionDex != null;
+                if (dexCalls.size() == 1) dex = dexCalls.values().iterator().next();
+            }
+            if (spec.has("dex") && (dex == null && sessionDex == null || release == null && (nativeCall || ir)))
                 throw new ApiException(400, "invalid_dex_spec");
             if (release != null) return;
             JSONObject assets = spec.getJSONObject("files");
@@ -1098,7 +1116,7 @@ public final class PluginPage extends Activity {
                 if (page.bluetooth && !BluetoothAccess.granted(PluginPage.this))
                     return requestNativeBluetooth();
             }
-            return dexSession.control(page.dex, action, payload, page.dexCamera);
+            return dexSession.control(page.sessionDex, action, payload, page.dexCamera);
         }
 
         @JavascriptInterface public String grantAction(String name) {
@@ -1340,17 +1358,27 @@ public final class PluginPage extends Activity {
 
         @JavascriptInterface public String requestAsync(String method, String payload, String requestId) {
             if (!"dex.call".equals(method)) return DENIED;
-            return callDex(null, payload, requestId);
+            return callDex(page.dex, null, payload, requestId);
         }
 
         @JavascriptInterface public String requestFile(String path, String payload, String requestId) {
             if (!page.filesPick) return DENIED;
             if (path == null || !path.isEmpty() && !PageFiles.reference(path)) return INVALID;
-            return callDex(path, payload, requestId);
+            return callDex(page.dex, path, payload, requestId);
         }
 
-        private String callDex(String path, String payload, String requestId) {
-            if (page.dex == null || page.dexSession) return DENIED;
+        @JavascriptInterface public String requestDex(String module, String payload, String requestId) {
+            return callDex(page.dexCalls.get(module), null, payload, requestId);
+        }
+
+        @JavascriptInterface public String requestDexFile(String module, String path, String payload, String requestId) {
+            if (!page.filesPick) return DENIED;
+            if (path == null || !path.isEmpty() && !PageFiles.reference(path)) return INVALID;
+            return callDex(page.dexCalls.get(module), path, payload, requestId);
+        }
+
+        private String callDex(DexRunner target, String path, String payload, String requestId) {
+            if (target == null) return DENIED;
             if (requestId == null || !requestId.matches("[a-zA-Z0-9_-]{1,64}") ||
                     payload == null || payload.length() > 32768)
                 return "{\"error\":\"invalid_parameters\"}";
@@ -1372,7 +1400,7 @@ public final class PluginPage extends Activity {
                         return;
                     }
                 }
-                currentCall = page.dex.new Call(PluginPage.this, argument, result -> completeDex(requestId, result));
+                currentCall = target.new Call(PluginPage.this, argument, result -> completeDex(requestId, result));
                 currentCall.start();
             });
             return ACCEPTED;

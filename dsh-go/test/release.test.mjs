@@ -1109,3 +1109,41 @@ test('partial wipe is reconciled read-only and never retried', async t => {
   assert.match(result.stderr, /uninstalled_data_retained/)
   assert.equal(result.stdout, '')
 })
+
+test('runtime 6 packages named DEXes, preserving payloads and rejecting ambiguity', async t => {
+  const spec = { ...manifest3([schema3Module('dex', 'session', 'camera'), schema3Module('dex', 'oneshot', 'query')]), minRuntime: 6,
+    actions: [{ id:'query', module:'query', description:'Query' }] }
+  const dir = await makeProject({ packageChanges: { phonehw: spec } })
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const pkgPath = join(dir, 'package.json')
+  const pkg = JSON.parse(await readFile(pkgPath, 'utf8'))
+  const camera = join(dir, 'modules/camera')
+  const query = join(dir, 'modules/query')
+  for (const [path, marker] of [[camera, 1], [query, 2]]) {
+    await mkdir(path, { recursive: true })
+    const bytes = Buffer.from(dex)
+    bytes[100] = marker
+    await writeFile(join(path, 'backend.dex'), bytes)
+  }
+  assert.equal((await invoke(dir, ['dex-build-plan'])).stdout, 'camera\nquery\n')
+  const checked = await invoke(dir, ['check'])
+  assert.equal(checked.code, 0, checked.stderr)
+  const manifest = JSON.parse(checked.stdout)
+  const records = manifest.files.filter(f => f.path.startsWith('modules/'))
+  assert.deepEqual(records.map(f => f.path), ['modules/camera/backend.dex', 'modules/query/backend.dex'])
+  assert.notEqual(records[0].sha256, records[1].sha256)
+  for (const invalid of [
+    { ...spec, minRuntime: 5 },
+    { ...spec, modules: spec.modules.map(m => ({ ...m, mode: 'session' })), actions: [] },
+    { ...spec, actions: [{ id:'query', module:'camera', description:'Wrong lane' }] },
+    { ...spec, modules: spec.modules.map(m => ({ ...m, id:'query' })) },
+  ]) {
+    await writeFile(pkgPath, JSON.stringify({ ...pkg, phonehw: invalid }))
+    assert.notEqual((await invoke(dir, ['check'])).code, 0)
+  }
+  await writeFile(pkgPath, JSON.stringify(pkg))
+  await rm(join(query, 'backend.dex'))
+  assert.notEqual((await invoke(dir, ['check'])).code, 0)
+  await symlink(join(camera, 'backend.dex'), join(query, 'backend.dex'))
+  assert.notEqual((await invoke(dir, ['check'])).code, 0)
+})

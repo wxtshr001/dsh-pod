@@ -1,0 +1,101 @@
+name: Pod ARM64 dual DEX witness
+on:
+  push:
+    branches: [dot/github-actions-dex-witness]
+    paths: ['.github/workflows/pod-dex-witness.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pod-arm64-dex-witness-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare runner and toolchain
+        shell: bash
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu libc6-dev-arm64-cross zstd
+          : "${ANDROID_HOME:? Android SDK is not provisioned}"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then
+            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
+          fi
+          [[ -x "$sdkmanager" ]] || { echo "::error::sdkmanager not found under $ANDROID_HOME"; exit 1; }
+          "$sdkmanager" --version
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-34' 'platforms;android-35' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'ndk;28.2.13676358'
+          git clone --depth 1 --branch 3.47.7 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          printf '%s\n' "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          df -h "$GITHUB_WORKSPACE"
+      - name: Build ARM64 APK with bundled DEX witness
+        shell: bash
+        env:
+          DSH_POD_TOOLS: base
+          DSH_POD_DEX_WITNESS: '1'
+        run: |
+          flutter --version
+          node --test dsh-go/test/*.test.mjs
+          git clone https://github.com/ccch1mneyyy/dsh-Go.git "$RUNNER_TEMP/dsh-upstream"
+          python3 -B dsh-go/prepare_source.py "$RUNNER_TEMP/dsh-upstream"
+          cd build/dsh-pod
+          sha256sum --quiet -c SHA256SUMS
+          df -h .
+          cd phonehw
+          bash dsh-go/build-local.sh debug
+      - name: Verify APK and checksum
+        shell: bash
+        run: |
+          mkdir -p ci-output
+          cp build/dsh-pod/upstream/app/build/app/outputs/flutter-apk/app-arm64-debug.apk ci-output/DSH-Pod-DexWitness-arm64.apk
+          cd ci-output
+          apk=DSH-Pod-DexWitness-arm64.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > APK-INFO.txt
+          grep -F "package: name='io.github.dshpod.app.dexwitness'" APK-INFO.txt
+          grep -F 'launchable-activity' APK-INFO.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/pod-dex-manifest.txt"
+          for marker in DexWitnessLauncher DexCallService DexService; do
+            grep -F "$marker" "$RUNNER_TEMP/pod-dex-manifest.txt"
+          done
+          python3 - "$apk" <<'PYAPK'
+          import hashlib, json, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              base = 'assets/dex-witness/'
+              manifest = json.loads(apk.read(base + 'manifest.json'))
+              assert manifest['phonehw']['minRuntime'] == 6
+              assert [m['mode'] for m in manifest['phonehw']['modules']] == ['session', 'oneshot']
+              assert {f['path'] for f in manifest['files']} == {
+                  'index.html', 'style.css', 'ui.js', 'modules/query/backend.dex', 'modules/observe/backend.dex'
+              }
+              dex = []
+              for f in manifest['files']:
+                  data = apk.read(base + f['path'])
+                  assert len(data) == f['size'] and hashlib.sha256(data).hexdigest() == f['sha256'], f['path']
+                  if f['path'].endswith('.dex'):
+                      assert data.startswith(b'dex\n')
+                      dex.append(f['sha256'])
+              assert len(set(dex)) == 2
+          PYAPK
+          sha256sum "$apk" | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pod-arm64-debug-dex-witness
+          path: ci-output/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+      - name: Report final disk usage
+        if: always()
+        run: df -h "$GITHUB_WORKSPACE"
+

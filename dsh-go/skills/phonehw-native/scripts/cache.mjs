@@ -5,6 +5,7 @@ import { lstat, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
+import { artifactPath, binaries, moduleId } from './modules.mjs'
 
 const execFile = promisify(execFileCallback)
 const SCRIPT_DIR = fileURLToPath(new URL('.', import.meta.url))
@@ -70,17 +71,18 @@ async function walkFiles(root, { filter = () => true, ignoreDir = () => false, r
   return records
 }
 
-async function packageModule(projectDir, kind) {
+async function packageModule(projectDir, kind, output) {
   const pkg = JSON.parse(await readFile(join(projectDir, 'package.json'), 'utf8'))
   const spec = pkg?.phonehw
   if (spec?.schema === 3) {
     if (!Array.isArray(spec.modules)) throw new Error('invalid modules')
     const matches = spec.modules.filter(module => kind === 'native'
       ? module?.type === 'native' || module?.type === 'session'
-      : module?.type === 'dex')
+      : module?.type === 'dex' && (spec.minRuntime !== 6 ||
+        typeof module.id === 'string' && moduleId.test(module.id) && artifactPath(spec, module) === output))
     if (matches.length !== 1) throw new Error('module missing or duplicated')
     const { id, type, entry, abi, mode } = matches[0]
-    return { schema: 3, id, type, entry, abi, mode }
+    return { schema: 3, id, type, entry, abi, mode, ...(type === 'dex' && spec.minRuntime === 6 ? { named: true } : {}) }
   }
   if (spec?.schema === 2) {
     const backend = spec.backend
@@ -137,7 +139,7 @@ async function nativeInputs({ projectDir, base, module, probeTool }) {
 }
 
 async function dexInputs({ projectDir, base, module, probeTool }) {
-  const javaRoot = join(projectDir, 'java')
+  const javaRoot = join(projectDir, module.named ? `modules/${module.id}/java` : 'java')
   const sources = await walkFiles(javaRoot)
   const javaBase = join(base, 'java')
   const dependencies = [
@@ -159,11 +161,11 @@ async function dexInputs({ projectDir, base, module, probeTool }) {
   return { inputs: [...sources, ...records].sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0), toolchain, module }
 }
 
-export async function buildFingerprint({ kind, projectDir = process.cwd(), base = '/opt/phonehw', probe: probeTool = defaultProbe }) {
+export async function buildFingerprint({ kind, output, projectDir = process.cwd(), base = '/opt/phonehw', probe: probeTool = defaultProbe }) {
   if (!['native', 'dex'].includes(kind)) throw new Error('unknown module type')
   projectDir = resolve(projectDir)
   base = resolve(base)
-  const module = await packageModule(projectDir, kind)
+  const module = await packageModule(projectDir, kind, output)
   const detail = kind === 'native'
     ? await nativeInputs({ projectDir, base, module, probeTool })
     : await dexInputs({ projectDir, base, module, probeTool })
@@ -175,7 +177,8 @@ export async function buildFingerprint({ kind, projectDir = process.cwd(), base 
     environment: await environmentIdentity(),
     recipe: kind === 'native'
       ? ['sh /opt/phonehw/toolchain/cc', '-I/opt/phonehw', '-Wall', '-Wextra', '-Werror', '-O2', '-shared', '-fPIC', 'backend.c']
-      : ['sh /opt/phonehw/java/build-dex.sh', 'java', 'backend.dex'],
+      : ['sh /opt/phonehw/java/build-dex.sh', module.named ? `modules/${module.id}/java` : 'java',
+        module.named ? output : 'backend.dex'],
     ...detail,
   }
   return sha256(JSON.stringify(value))
@@ -212,9 +215,10 @@ async function cacheLocation(projectDir, create) {
   return cacheDir
 }
 
-function markerName(kind) {
+function markerName(kind, output) {
   if (!['native', 'dex'].includes(kind)) throw new Error('unknown module type')
-  return `${kind}.json`
+  const match = kind === 'dex' && /^modules\/([a-z][a-z0-9-]{0,31})\/backend\.dex$/.exec(output)
+  return match ? `dex.${match[1]}.json` : `${kind}.json`
 }
 
 export async function isBuildCacheHit(options) {
@@ -223,7 +227,7 @@ export async function isBuildCacheHit(options) {
     const output = outputPath(projectDir, options.output)
     const fingerprint = await buildFingerprint({ ...options, projectDir })
     const cacheDir = await cacheLocation(projectDir, false)
-    const markerPath = join(cacheDir, markerName(options.kind))
+    const markerPath = join(cacheDir, markerName(options.kind, options.output))
     const markerInfo = await lstat(markerPath)
     if (markerInfo.isSymbolicLink() || !markerInfo.isFile()) return false
     const marker = JSON.parse(await readFile(markerPath, 'utf8'))
@@ -246,7 +250,7 @@ export async function writeBuildCache(options) {
     const fingerprint = await buildFingerprint({ ...options, projectDir })
     const outputRecord = await fileRecord(output, options.output)
     const cacheDir = await cacheLocation(projectDir, true)
-    const markerPath = join(cacheDir, markerName(options.kind))
+    const markerPath = join(cacheDir, markerName(options.kind, options.output))
     temporary = `${markerPath}.${process.pid}.${randomUUID()}.tmp`
     const bytes = JSON.stringify({
       cacheVersion: CACHE_VERSION,
@@ -275,7 +279,10 @@ export async function cleanBuild(args, options = {}) {
   if (args.length && (args.length !== 4 || args[0] !== '--confirm' || args[1] !== id || args[2] !== '--preview'))
     throw Error('invalid confirmation')
   const records = []
-  for (const [kind, output] of [['native', 'backend.so'], ['dex', 'backend.dex']]) {
+  const paths = phonehw.schema === 3 && phonehw.minRuntime === 6
+    ? binaries({ ...phonehw, modules: phonehw.modules.filter(m => moduleId.test(m?.id ?? '')) })
+    : [['native', 'backend.so'], ['dex', 'backend.dex']]
+  for (const [kind, output] of paths) {
     const path = join(projectDir, output)
     const record = await fileRecord(path, output).catch(() => null)
     if (record && await isBuildCacheHit({ ...options, projectDir, kind, output, expectedSha256: record.sha256 }))

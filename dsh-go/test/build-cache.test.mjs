@@ -166,3 +166,29 @@ test('missing inputs and toolchain probe errors are cache misses', async () => {
     await rm(f.root, { recursive: true, force: true })
   }
 })
+
+test('runtime 6 fingerprints and cleanup are per DEX module', async t => {
+  const f = await fixture()
+  t.after(() => rm(f.root, { recursive: true, force: true }))
+  const options = { kind: 'dex', projectDir: f.project, base: f.base, probe: f.probe }
+  const manifest = join(f.project, 'package.json')
+  const spec = JSON.parse(await readFile(manifest, 'utf8'))
+  spec.phonehw.minRuntime = 6
+  const module = spec.phonehw.modules[1]
+  spec.phonehw.modules = [{ ...module, id: 'a' }, { ...module, id: 'b' }]
+  await writeFile(manifest, JSON.stringify(spec))
+  for (const id of ['a','b']) {
+    const dir = join(f.project, 'modules', id)
+    await mkdir(join(dir, 'java'), { recursive: true })
+    await writeFile(join(dir, 'java/Main.java'), `// ${id}`)
+    await writeFile(join(dir, 'backend.dex'), `dex ${id}`)
+    assert.equal(await writeBuildCache({ ...options, output: `modules/${id}/backend.dex` }), true)
+  }
+  const hit = id => isBuildCacheHit({ ...options, output: `modules/${id}/backend.dex` })
+  assert.equal(await hit('a'), true)
+  assert.equal(await hit('b'), true)
+  await writeFile(join(f.project, 'modules/b/java/Main.java'), '// changed b')
+  assert.equal(await hit('a'), true)
+  assert.equal(await hit('b'), false)
+  assert.deepEqual((await cleanBuild([], options)).files, ['modules/a/backend.dex'])
+})

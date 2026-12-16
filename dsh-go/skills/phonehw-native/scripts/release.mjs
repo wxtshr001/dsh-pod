@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isBuildCacheHit } from './cache.mjs'
+import { binaries, moduleId as MODULE_ID } from './modules.mjs'
 
 const execFile = promisify(execFileCallback)
 const INBOX_ROOT = '/opt/phonehw/.inbox'
@@ -19,7 +20,6 @@ const SO_LIMIT = 8 * 1024 * 1024
 const FILE_COUNT_LIMIT = 256
 const SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,95}$/
 const APP_ID = /^[a-z][a-z0-9.-]{0,63}$/
-const MODULE_ID = /^[a-z][a-z0-9-]{0,31}$/
 const READ_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)
 
 class ReleaseError extends Error {
@@ -75,9 +75,9 @@ export function validateSchema3(spec) {
   if (!spec || typeof spec !== 'object' || Array.isArray(spec) ||
       required.some(key => !Object.hasOwn(spec, key)) ||
       Object.keys(spec).some(key => !required.includes(key) && !optional.includes(key)) ||
-      spec.schema !== 3 || ![4, 5].includes(spec.minRuntime) || spec.dataVersion !== 1 ||
+      spec.schema !== 3 || ![4, 5, 6].includes(spec.minRuntime) || spec.dataVersion !== 1 ||
       !exactKeys(spec.ui, ['entry']) || spec.ui.entry !== 'index.html' ||
-      !Array.isArray(spec.modules) || spec.modules.length > 2) return false
+      !Array.isArray(spec.modules) || spec.modules.length > (spec.minRuntime === 6 ? 3 : 2)) return false
 
   if ((Object.hasOwn(spec, 'title') && (typeof spec.title !== 'string' || !spec.title.trim() || spec.title.length > 80)) ||
       (Object.hasOwn(spec, 'description') && (typeof spec.description !== 'string' || !spec.description.trim() || spec.description.length > 512)) ||
@@ -88,6 +88,7 @@ export function validateSchema3(spec) {
   const modulesById = new Map()
   let nativeSessionAvailable = false
   let dexSessionAvailable = false
+  let dexCount = 0
   for (const module of spec.modules) {
     const keys = ['id', 'type', 'mode', 'entry', 'abi']
     if (module?.actionProtocol === 'json-v1' && spec.minRuntime >= 5 && module.mode === 'oneshot')
@@ -96,7 +97,7 @@ export function validateSchema3(spec) {
         typeof module.id !== 'string' || !MODULE_ID.test(module.id) || moduleIds.has(module.id) || module.abi !== 1) return false
     moduleIds.add(module.id)
     modulesById.set(module.id, module)
-    if (moduleTypes.has(module.type)) return false
+    if (moduleTypes.has(module.type) && !(spec.minRuntime === 6 && module.type === 'dex')) return false
     moduleTypes.add(module.type)
     if (module.type === 'native') {
       if (module.mode === 'oneshot' && module.entry === 'phonehw_call') continue
@@ -107,7 +108,8 @@ export function validateSchema3(spec) {
       return false
     }
     if (module.type !== 'dex' || module.entry !== 'local.plugin.Main') return false
-    if (module.mode === 'session' && spec.minRuntime >= 5) dexSessionAvailable = true
+    if (++dexCount > 2) return false
+    if (module.mode === 'session' && spec.minRuntime >= 5 && !dexSessionAvailable) dexSessionAvailable = true
     else if (module.mode !== 'oneshot') return false
   }
   if (Object.hasOwn(spec, 'actions')) {
@@ -229,10 +231,13 @@ async function collectPublishFiles(projectDir, phonehw) {
     if (error?.code !== 'ENOENT') invalid()
   }
 
-  const types = phonehw.schema === 3 ? phonehw.modules.map(module => module.type) : [phonehw.backend.type]
-  for (const type of types) {
-    if (type === 'web') continue
-    const name = type === 'native' ? 'backend.so' : 'backend.dex'
+  for (const [type, name] of binaries(phonehw)) {
+    let directory = projectDir
+    for (const segment of name.split('/').slice(0, -1)) {
+      directory = join(directory, segment)
+      const stat = await lstat(directory)
+      if (stat.isSymbolicLink() || !stat.isDirectory()) invalid()
+    }
     await addFile(files, join(projectDir, name), name)
     files.at(-1).backend = type
   }
@@ -411,15 +416,14 @@ async function stagedSource(projectDir, before, manifest) {
   if (!before) return undefined
   // The default build records both its inputs and output. Custom artifacts can
   // still be published, but a clean checkout alone cannot attest to their origin.
-  const binaries = manifest.files.filter(f => f.path === 'backend.dex' || f.path === 'backend.so')
-  const matches = await Promise.all(binaries.map(f => isBuildCacheHit({
-    projectDir, kind: f.path === 'backend.dex' ? 'dex' : 'native',
-    output: f.path, expectedSha256: f.sha256,
+  const artifacts = new Map(binaries(manifest.phonehw).map(([kind, path]) => [path, kind]))
+  const matches = await Promise.all(manifest.files.filter(f => artifacts.has(f.path)).map(f => isBuildCacheHit({
+    projectDir, kind: artifacts.get(f.path), output: f.path, expectedSha256: f.sha256,
   })))
   const after = await collectGitSource(projectDir)
   if (!after || before.commit !== after.commit || before.clean !== after.clean)
     return { commit: null, clean: false, changedDuringStaging: true }
-  return binaries.length ? { ...before, buildVerified: matches.every(Boolean) } : before
+  return matches.length ? { ...before, buildVerified: matches.every(Boolean) } : before
 }
 
 async function saveHistory(projectDir, manifest, sha256, source) {
@@ -574,6 +578,14 @@ export async function runCli(argv = process.argv.slice(2), dependencies = {}) {
 
   try {
     const [command, ...rawArgs] = argv
+    if (command === 'dex-build-plan') {
+      if (rawArgs.length) invalid()
+      const { phonehw } = await readProject(cwd, false)
+      if (phonehw.schema !== 3 || phonehw.minRuntime !== 6) invalid()
+      for (const module of phonehw.modules)
+        if (module.type === 'dex') stdout.write(module.id + '\n')
+      return 0
+    }
     const guard = {}
     const lifecycle = ['archive', 'restore', 'uninstall', 'clear-data'].includes(command)
     const idCapable = lifecycle || ['status', 'gc'].includes(command)

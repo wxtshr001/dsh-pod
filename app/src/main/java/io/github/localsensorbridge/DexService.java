@@ -9,7 +9,8 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
 /** One trusted call or foreground session per process. No permission isolation. */
-public final class DexService extends Service {
+public class DexService extends Service {
+    boolean sessionSlot() { return true; }
     private boolean started;
     private DexSessionHost session;
 
@@ -18,6 +19,10 @@ public final class DexService extends Service {
             if (request.sendingUid != Process.myUid() || request.replyTo == null) return true;
             Messenger reply = request.replyTo;
             if (DexSessionHost.handles(request)) {
+                if (!sessionSlot()) {
+                    send(reply, "dex_busy", null);
+                    return true;
+                }
                 if (!started && request.what == DexSessionHost.START) {
                     started = true;
                     session = new DexSessionHost(this);
@@ -84,7 +89,7 @@ public final class DexService extends Service {
     @Override public void onDestroy() {
         super.onDestroy();
         // Unbind on completion, navigation or timeout also stops plugin-created threads.
-        if (android.app.Application.getProcessName().endsWith(":phonehw_dex"))
+        if (android.app.Application.getProcessName().endsWith(sessionSlot() ? ":phonehw_dex" : ":phonehw_dex_call"))
             Process.killProcess(Process.myPid());
     }
 }

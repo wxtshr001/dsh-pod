@@ -15,7 +15,7 @@ import io.github.localsensorbridge.SensorServer.ApiException;
 final class AppStore {
     private static final int MIB = 1024 * 1024;
     private static final String VERSION = "[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}";
-    private static final int CURRENT_RUNTIME = 5;
+    private static final int CURRENT_RUNTIME = 6;
     // The process owns one PageHost. A trial reserves its version, never the state lock.
     private static final class Gate {
         final Object imports = new Object();
@@ -38,15 +38,26 @@ final class AppStore {
     private final String id;
 
     AppStore(Context context, String id) throws Exception {
+        this(context, id, context.getFilesDir().toPath().resolve("runtime/rootfs/opt/phonehw/.inbox"));
+    }
+
+    private AppStore(Context context, String id, Path inbox) throws Exception {
         require(id.matches("[a-z][a-z0-9.-]{0,63}"), "invalid_app_id");
         this.id = id;
         this.context = context;
         gate = gates.computeIfAbsent(id, key -> new Gate());
         Path root = context.getFilesDir().toPath();
-        inbox = root.resolve("runtime/rootfs/opt/phonehw/.inbox");
+        this.inbox = inbox;
         home = root.resolve("phonehw-apps").resolve(id);
         require(!Files.isSymbolicLink(home.getParent()) && !Files.isSymbolicLink(home), "invalid_app_directory");
         Files.createDirectories(home);
+    }
+
+    /** The debug launcher provides a ticket made only from trusted APK assets. */
+    static void launchDexWitness(Context context, Path inbox, String ticket, String digest) throws Exception {
+        AppStore app = new AppStore(context, "phonehw-multi-dex-witness", inbox);
+        app.launch(context, new JSONObject().put("ticket", ticket).put("sha256", digest),
+                new PluginRunner(context), "publish");
     }
 
     private static void require(boolean condition, String reason) throws ApiException {
@@ -214,7 +225,7 @@ final class AppStore {
     private static void validate(JSONObject spec) throws Exception {
         int schema = number(spec, "schema"), runtime = number(spec, "minRuntime");
         boolean multi = schema == 3;
-        require((multi || schema == 2) && runtime >= (multi ? 4 : 2) && runtime <= CURRENT_RUNTIME &&
+        require((multi || schema == 2) && runtime >= (multi ? 4 : 2) && runtime <= (multi ? CURRENT_RUNTIME : 5) &&
                 number(spec, "dataVersion") == 1 && spec.getJSONObject("ui").length() == 1 &&
                 "index.html".equals(spec.getJSONObject("ui").get("entry")), "unsupported_manifest");
         int keys = multi ? 6 : 7;
@@ -232,7 +243,9 @@ final class AppStore {
         require(spec.length() == keys, "unsupported_manifest");
         JSONArray modules = multi ? spec.getJSONArray("modules") : new JSONArray().put(spec.getJSONObject("backend"));
         Set<String> ids = new HashSet<>(), types = new HashSet<>();
-        require(modules.length() <= 2, "unsupported_backend");
+        boolean namedDex = usesNamedDex(spec);
+        require(modules.length() <= (namedDex ? 3 : 2), "unsupported_backend");
+        int dexCount = 0;
         Set<String> callable = new HashSet<>(), shared = new HashSet<>();
         String encoder = null;
         boolean audio = false, dexSession = false;
@@ -250,7 +263,9 @@ final class AppStore {
                 shared.add(m.getString("id"));
             }
             boolean foregroundDex = multi && runtime >= 5 && type.equals("dex") && session;
-            require(m.length() == (multi ? 5 : 3) + (routed ? 1 : 0) && number(m,"abi") == 1 && types.add(type) &&
+            require(m.length() == (multi ? 5 : 3) + (routed ? 1 : 0) && number(m,"abi") == 1 &&
+                    (types.add(type) || namedDex && type.equals("dex")) &&
+                    (!type.equals("dex") || ++dexCount <= 2) && (!foregroundDex || !dexSession) &&
                     (foregroundDex || mode.equals("oneshot") || session && runtime >= 3 && type.equals("native")),
                     "unsupported_backend");
             require(!multi && type.equals("web") && entry.equals("index.html") ||
@@ -300,6 +315,15 @@ final class AppStore {
         }
     }
 
+    private static boolean usesNamedDex(JSONObject spec) {
+        return spec.optInt("schema") == 3 && spec.optInt("minRuntime") == 6;
+    }
+
+    private static String backendFile(JSONObject config, JSONObject module) throws JSONException {
+        if (!"dex".equals(module.getString("type"))) return "backend.so";
+        return usesNamedDex(config) ? "modules/" + module.getString("id") + "/backend.dex" : "backend.dex";
+    }
+
     private JSONObject receive(JSONObject req, JSONObject state, boolean library) throws Exception {
         String ticket = req.getString("ticket"), digest = req.getString("sha256");
         require(ticket.matches("[a-f0-9-]{36}") && digest.matches("[a-f0-9]{64}"), "invalid_ticket");
@@ -337,7 +361,15 @@ final class AppStore {
             JSONArray files = manifest.getJSONArray("files");
             require(files.length() > 0 && files.length() <= 256 && (!model || files.length() == 1), "invalid_file_count");
             long total = 0;
-            Set<String> names = new HashSet<>();
+            Set<String> names = new HashSet<>(), dexPaths = new HashSet<>();
+            boolean namedDex = !library && usesNamedDex(spec);
+            if (namedDex) {
+                JSONArray modules = spec.getJSONArray("modules");
+                for (int i = 0; i < modules.length(); i++) {
+                    JSONObject module = modules.getJSONObject(i);
+                    if ("dex".equals(module.getString("type"))) dexPaths.add(backendFile(spec, module));
+                }
+            }
             for (int i = 0; i < files.length(); i++) {
                 JSONObject asset = files.getJSONObject(i);
                 String key = asset.getString("path");
@@ -349,14 +381,15 @@ final class AppStore {
                 require(valid(key) && names.add(key) && size >= 0 && size <= perFile &&
                         (total += size) <= maximum, "invalid_resource");
                 if (!library) {
-                    require(key.startsWith("assets/") || key.matches("index\\.html|ui\\.js|style\\.css|backend\\.(so|dex)"),
-                            "invalid_release_file");
+                    require(key.startsWith("assets/") || key.matches("index\\.html|ui\\.js|style\\.css|backend\\.so") ||
+                            (namedDex ? dexPaths.contains(key) : key.equals("backend.dex")), "invalid_release_file");
                     if (key.equals("backend.so")) require(size <= 8L * MIB, "so_too_large");
-                    if (key.equals("backend.dex")) require(size <= 96 * 1024, "dex_too_large");
+                    if (key.equals("backend.dex") || dexPaths.contains(key)) require(size <= 96 * 1024, "dex_too_large");
                 }
                 copy(source(from, key), temp.resolve(key), size, asset.getString("sha256"));
             }
             if (!library) require(names.containsAll(Arrays.asList("index.html","ui.js","style.css")), "missing_ui");
+            require(names.containsAll(dexPaths), "missing_backend");
             Files.write(temp.resolve(".manifest.json"), raw);
             require(temp.resolve(".manifest.json").toFile().setReadOnly(), "readonly_failed");
             Files.createDirectories(target.getParent());
@@ -579,6 +612,7 @@ final class AppStore {
                 .put("groupedSensorStart", true).put("independentHaptic", true).put("webMediaRoutes", true)
                 .put("assetFetch", true).put("wasm", true).put("modelFiles", true)
                 .put("dexSession", true).put("dexCamera", true).put("fileExport", true)
+                .put("namedDexModules", true).put("parallelDexSession", true)
                 .put("webCamera", true).put("webMicrophone", true)
                 .put("cameraPermission", context.checkSelfPermission(android.Manifest.permission.CAMERA) ==
                         android.content.pm.PackageManager.PERMISSION_GRANTED)
@@ -906,21 +940,21 @@ final class AppStore {
                     if (target.equals(m.getString("id"))) module = m;
                 }
                 require(module != null, "invalid_action");
-                JSONObject backend = r.prepareBackend(module);
+                Backend backend = r.prepareBackend(config, module);
                 // Only the host selects the outer action, after checking its individual grant.
                 // Even a JSON-shaped input stays an opaque string inside the envelope.
                 String argument = module.has("actionProtocol") ?
                         new JSONObject().put("action", action).put("input", input).toString() : input;
                 if ("native".equals(module.getString("type"))) {
                     boolean infrared = "native.ir".equals(definition.opt("effect"));
-                    result = runner.runManaged(r.nativeFile, backend.getString("sha256"),
+                    result = runner.runManaged(backend.path(), backend.spec().getString("sha256"),
                             infrared ? "agent " + input : argument, r.diagnostics::error);
                     if (infrared) {
                         JSONObject receipt = r.transmit(new PeripheralFeatures(context), result.getString("output"), action, key, input, expected);
                         result = new JSONObject().put("output", receipt.toString());
                     }
                 } else {
-                    result = new DexRunner(backend, r.dexCode).invoke(context, argument);
+                    result = backend.dex(usesNamedDex(config)).invoke(context, argument);
                     if (result.has("error")) {
                         r.diagnostics.error(result.optString("error") + " " + result.optString("detail"));
                         result.remove("detail");
@@ -936,6 +970,12 @@ final class AppStore {
         } finally { r.release(); }
     }
 
+    private record Backend(Path path, JSONObject spec) {
+        DexRunner dex(boolean parallel) throws Exception {
+            return new DexRunner(spec, Files.readAllBytes(path), parallel);
+        }
+    }
+
     final class Release {
         final String version;
         final Path dir, library;
@@ -946,7 +986,7 @@ final class AppStore {
         volatile boolean committed;
         volatile long generation;
         Path nativeFile;
-        byte[] dexCode;
+        final Map<String, DexRunner> pageDex = new HashMap<>();
 
         void retain() { synchronized (gate) { if (gate.live.add(this)) gate.storageEpoch++; } }
         private volatile Runnable closePage;
@@ -1251,19 +1291,28 @@ final class AppStore {
                 JSONObject backend = modules.getJSONObject(i);
                 String type = backend.getString("type");
                 if (type.equals("web")) continue;
-                JSONObject spec = prepareBackend(backend);
-                // Pages preflight every module. Headless calls verify the SO once at launch.
-                if (type.equals("native")) PluginRunner.verifyManaged(nativeFile, spec.getString("sha256"));
+                Backend prepared = prepareBackend(config, backend);
                 String mode = (multi ? backend : config).getString("mode");
+                if (type.equals("native")) {
+                    nativeFile = prepared.path();
+                    PluginRunner.verifyManaged(nativeFile, prepared.spec().getString("sha256"));
+                    page.put(type, prepared.spec());
+                } else {
+                    String moduleId = usesNamedDex(config) ? backend.getString("id") : "dex";
+                    pageDex.put(moduleId, prepared.dex(usesNamedDex(config) && mode.equals("oneshot")));
+                    if (usesNamedDex(config)) {
+                        if (!page.has("dexModules")) page.put("dexModules", new JSONObject());
+                        page.getJSONObject("dexModules").put(moduleId, mode);
+                    } else page.put("dex", prepared.spec());
+                }
                 caps.put(type + (mode.equals("session") ? ".session" : ".call"));
-                page.put(type, spec);
             }
             return page;
         }
 
-        private JSONObject prepareBackend(JSONObject backend) throws Exception {
+        private Backend prepareBackend(JSONObject config, JSONObject backend) throws Exception {
             boolean dex = backend.getString("type").equals("dex");
-            String file = dex ? "backend.dex" : "backend.so";
+            String file = backendFile(config, backend);
             require(assets.contains(file), "missing_backend");
             String digest = null;
             JSONArray files = manifest.getJSONArray("files");
@@ -1273,14 +1322,10 @@ final class AppStore {
             }
             require(digest != null && digest.matches("[0-9a-f]{64}"), "damaged_backend");
             Path path = source(dir, file);
-            if (dex) {
-                require(Files.size(path) <= 96 * 1024, "dex_too_large");
-                dexCode = Files.readAllBytes(path);
-            } else {
-                require(Files.size(path) <= 8L * MIB, "so_too_large");
-                nativeFile = path;
-            }
-            return new JSONObject().put("entry", backend.getString("entry")).put("abi", 1).put("sha256", digest);
+            if (dex) require(Files.size(path) <= 96 * 1024, "dex_too_large");
+            else require(Files.size(path) <= 8L * MIB, "so_too_large");
+            return new Backend(path, new JSONObject().put("entry", backend.getString("entry")).put("abi", 1)
+                    .put("sha256", digest));
         }
 
         Path resource(String key) {
@@ -1301,7 +1346,7 @@ final class AppStore {
                 Path path = library.resolve(key.substring(8));
                 return Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) ? path : null;
             }
-            return assets.contains(key) && !key.startsWith("backend.") ? dir.resolve(key) : null;
+            return assets.contains(key) && !key.startsWith("backend.") && !key.startsWith("modules/") ? dir.resolve(key) : null;
         }
 
         Path modelResource(String key) {
