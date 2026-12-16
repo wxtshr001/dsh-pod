@@ -1,4 +1,4 @@
-name: Pod ARM64 Release self-test
+name: Pod ARM64 Release self-test download
 on:
   push:
     branches: [dot/arm64-release-candidate]
@@ -53,10 +53,10 @@ jobs:
           s = p.read_text()
           old = 'APP_ID = "io.github.dshpod.app"'
           assert s.count(old) == 1
-          s = s.replace(old, 'APP_ID = "io.github.dshpod.app.releasetest"')
+          s = s.replace(old, 'APP_ID = "io.github.dshpod.app.releasetestgh"')
           old = 'NAME = "DSH Pod"'
           assert s.count(old) == 1
-          p.write_text(s.replace(old, 'NAME = "DSH Pod Release Test"'))
+          p.write_text(s.replace(old, 'NAME = "DSH Pod Release Test GH"'))
           PY_ID
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           grep -Eq '^Pkg.Revision *= *28\.2\.13676358' "$ANDROID_NDK_HOME/source.properties"
@@ -88,41 +88,14 @@ jobs:
           grep -q 'DexCallService' "$RUNNER_TEMP/release-manifest.txt"
           grep -q ':phonehw_dex_call' "$RUNNER_TEMP/release-manifest.txt"
           ! grep -q 'DexWitnessLauncher' "$RUNNER_TEMP/release-manifest.txt" || exit 1
-          mkdir -p "$RUNNER_TEMP/encrypted-release"
-          cat > "$RUNNER_TEMP/transport.crt" <<'POD_CERT'
-          -----BEGIN CERTIFICATE-----
-          MIIEQzCCAqugAwIBAgIUSxdVC7KfCfpKx0iilbIyBjrBragwDQYJKoZIhvcNAQEL
-          BQAwMTEvMC0GA1UEAwwmRFNIIFBvZCBvbmUtdXNlIHRlc3QgYXJ0aWZhY3QgdHJh
-          bnNmZXIwHhcNMjYxMjE2MDQxMjM4WhcNMjYxMjE5MDQxMjM4WjAxMS8wLQYDVQQD
-          DCZEU0ggUG9kIG9uZS11c2UgdGVzdCBhcnRpZmFjdCB0cmFuc2ZlcjCCAaIwDQYJ
-          KoZIhvcNAQEBBQADggGPADCCAYoCggGBAJL63mqZW4Jb5AGkNx7YRz6GZVs+h97M
-          Sq5nVAOu6wpeO8MqyDCL8BUgiSXmyZfsYGol4UY5YqLT4oJRcB96joM8oItjEPUP
-          ma9LdSnCwSgUyb/0jc3jgZXX2kiqSMZ7PtQLUkKhkfvmdMIbTQTU7uHiG4UU+kWF
-          vhrIdF7Jkc/zR8WPVpat2rsgkKBh18yiHD95MUXxDX4aD6JLjhlhA8BJZiXDuMfy
-          rub1dN1tVFZpgdMusC2olwhS8ylr4Fb1fnw+lUkqpGqA4nTnUz4xFoKUSadAnf/W
-          Xgipb1Gblq+p3fQATwACXEb0TMZrhDJJmmtMLmFN8sO9vgq7XscftHYzYHZQ/1jv
-          lEcRm5uI+uccu2+eppk5+jl7R66B/rI8FX3pfrR4T4cY6UI/wEd1OKqWRNbvs6Qd
-          5zYTXR7UtKu3a74aeMAZCIAcNk5OY4F91T2/hUjPDvjE3bUr/e/nUZyy8oTaX1oL
-          SLqOumawe84fomc3krTRN9cbtJ7jByzvZwIDAQABo1MwUTAdBgNVHQ4EFgQUINNb
-          bL1Zxg4DHMurhkiNr87VMhcwHwYDVR0jBBgwFoAUINNbbL1Zxg4DHMurhkiNr87V
-          MhcwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAiV52NJTocQyY
-          tzGqZFpgX8kCzEmzPpGGllCn2H5RX8U4YHF9X0evHkn7YA11nC90k71cR8kAnHEw
-          EtnVD4dexpu+gsDVunL4DgOR1rbxmaDWuaN3UehdwbHXpBF68NIKnuxvcxQgbPxp
-          WvPlxY/caPhX0uz9Y/Q5mIDY2ZvUdhjpQvgPKZ1B/CBwqpbTgyzNaG2f107oQJyO
-          MT3Ap4fId0uyROlGckMXnmQfJkH73NwAL5hiB7oaZz0rc4ZZUa108BgAImY1jpZX
-          PUwJYipSlR1rdFDds/wDw63IEnYtZEn1yS9RZ4jSbLLvkK6gUHn78dWwkX+q0B3V
-          L4HgLqyU9GRt69s4gooBibw3M4VqyOG88RJRVtjbb3opAjfqYCP72dAQiceP3kaJ
-          9YIqBA78pEZGAwviXSwGSOg12riEDQOLdZ7aV2XhkqlbfInhUNhO7XAZmWX9B63j
-          w4NTQT+F64vPtxAscg4xXpSWAMx3Mi13zrxE2cNArVdggnruAETh
-          -----END CERTIFICATE-----
-          POD_CERT
-          openssl cms -encrypt -binary -aes-256-gcm -in "$apk" -outform DER \
-            -out "$RUNNER_TEMP/encrypted-release/dsh-pod-release-test.cms" "$RUNNER_TEMP/transport.crt"
-          (cd "$RUNNER_TEMP/encrypted-release" && sha256sum dsh-pod-release-test.cms > SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/release-apk"
+          cp "$apk" "$RUNNER_TEMP/release-apk/DSH-Pod-Release-Test-GH-arm64.apk"
+          cp "$RUNNER_TEMP/signatures.txt" "$RUNNER_TEMP/release-apk/SIGNATURE.txt"
+          (cd "$RUNNER_TEMP/release-apk" && sha256sum DSH-Pod-Release-Test-GH-arm64.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: dsh-pod-release-test-encrypted
-          path: ${{ runner.temp }}/encrypted-release
-          retention-days: 3
+          name: dsh-pod-release-test-arm64
+          path: ${{ runner.temp }}/release-apk
+          retention-days: 7
           compression-level: 0
           if-no-files-found: error
