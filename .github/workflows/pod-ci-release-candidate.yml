@@ -63,6 +63,13 @@ jobs:
           python3 -B dsh-go/prepare_source.py "$RUNNER_TEMP/dsh-upstream"
           cd build/dsh-pod
           sha256sum --quiet -c SHA256SUMS
+          # Prefer the origin servers in CI; the build still enforces pinned digests and archive signatures.
+          sed -i \
+            -e 's|https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/|https://cdimage.ubuntu.com/|' \
+            -e 's|https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports|https://ports.ubuntu.com/ubuntu-ports|' \
+            -e 's|https://mirrors.tuna.tsinghua.edu.cn/ubuntu"|https://archive.ubuntu.com/ubuntu"|' \
+            -e 's|https://npmmirror.com/mirrors/node|https://nodejs.org/dist|' \
+            upstream/runtime/build-runtime.sh
           export DSH_POD_KEY_PROPERTIES="$RUNNER_TEMP/build-check.properties"
           export POD_TEMP_PASS="$(openssl rand -hex 24)"
           keytool -genkeypair -storetype PKCS12 -keystore "$RUNNER_TEMP/build-check.p12" \
