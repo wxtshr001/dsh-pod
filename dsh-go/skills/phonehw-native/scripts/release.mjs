@@ -71,7 +71,7 @@ function validateSchema2(spec) {
 
 export function validateSchema3(spec) {
   const required = ['schema', 'minRuntime', 'ui', 'dataVersion', 'permissions', 'modules']
-  const optional = ['title', 'description', 'runtime', 'actions']
+  const optional = ['title', 'description', 'runtime', 'actions', 'shareMimeTypes']
   if (!spec || typeof spec !== 'object' || Array.isArray(spec) ||
       required.some(key => !Object.hasOwn(spec, key)) ||
       Object.keys(spec).some(key => !required.includes(key) && !optional.includes(key)) ||
@@ -82,6 +82,14 @@ export function validateSchema3(spec) {
   if ((Object.hasOwn(spec, 'title') && (typeof spec.title !== 'string' || !spec.title.trim() || spec.title.length > 80)) ||
       (Object.hasOwn(spec, 'description') && (typeof spec.description !== 'string' || !spec.description.trim() || spec.description.length > 512)) ||
       (Object.hasOwn(spec, 'runtime') && spec.runtime !== 'phonehw')) return false
+
+  if (Object.hasOwn(spec, 'shareMimeTypes')) {
+    const types = spec.shareMimeTypes
+    if (spec.minRuntime < 6 || !Array.isArray(types) || types.length < 1 || types.length > 16 ||
+        types.some(type => typeof type !== 'string' ||
+          !/^(?:\*\/\*|[a-z0-9.+-]{1,64}\/(?:\*|[a-z0-9.+-]{1,96}))$/.test(type) ||
+          /[\r\n]/.test(type)) || new Set(types).size !== types.length) return false
+  }
 
   const moduleIds = new Set()
   const moduleTypes = new Set()

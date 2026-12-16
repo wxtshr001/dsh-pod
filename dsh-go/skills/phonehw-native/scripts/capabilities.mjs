@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { requestPage } from './release.mjs'
 
-const flags = ['dexSession', 'dexCamera', 'fileExport', 'webCamera', 'webMicrophone',
+const flags = ['dexSession', 'dexCamera', 'fileExport', 'shareImport', 'webCamera', 'webMicrophone',
   'cameraPermission', 'microphonePermission', 'cameraHardware', 'microphoneHardware',
   'bluetoothHardware', 'irHardware', 'assetFetch', 'wasm', 'modelFiles', 'sensorStream',
   'locationStream', 'systemActions', 'groupedSensorStart', 'independentHaptic', 'webMediaRoutes']

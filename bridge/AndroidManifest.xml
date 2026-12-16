@@ -66,6 +66,16 @@
             android:foregroundServiceType="mediaProjection" />
         <service android:name="io.github.localsensorbridge.DexService"
             android:exported="false" android:process=":phonehw_dex" />
+        <activity android:name="io.github.localsensorbridge.ShareInbox"
+            android:exported="true" android:label="DSH Pod"
+            android:theme="@android:style/Theme.Material.Light.Dialog.Alert">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
         <activity android:name="io.github.localsensorbridge.PluginPage" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />

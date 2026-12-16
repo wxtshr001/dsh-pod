@@ -225,6 +225,8 @@ public final class PluginPage extends Activity {
     private boolean desktopPending;
     private final Runnable desktopTimeout = () -> failDesktop("page_open_timeout");
     private volatile boolean picking;
+    private volatile String shareResult = "{\"state\":\"none\"}";
+    private Thread shareWorker;
     private String exportKey;
     private PageFiles pendingFiles;
     private static final String ACCEPTED = "{\"accepted\":true}";
@@ -332,6 +334,11 @@ public final class PluginPage extends Activity {
                 finish();
                 return;
             }
+            if (ShareInbox.DELIVERY.equals(getIntent().getAction())) {
+                // A share is a one-time import, not a task to replay after process recreation.
+                if (state != null) { finish(); return; }
+                shareResult = "{\"state\":\"pending\"}";
+            }
             standalone = true;
             desktopPending = true;
             new Thread(() -> loadInstalled(id), "phonehw-open").start();
@@ -400,6 +407,25 @@ public final class PluginPage extends Activity {
         desktopPending = false;
         root.removeCallbacks(desktopTimeout);
         attachMenu();
+        if (ShareInbox.DELIVERY.equals(getIntent().getAction())) beginShareImport();
+    }
+
+    private void beginShareImport() {
+        AppStore.Release release = page.release;
+        Intent shared = new Intent(getIntent());
+        shareWorker = new Thread(() -> {
+            String result;
+            try { result = ShareInbox.deliver(PluginPage.this, shared, release).toString(); }
+            catch (Exception unavailable) { result = "{\"state\":\"error\",\"error\":\"import_failed\"}"; }
+            String answer = result;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || !release.usable()) return;
+                shareResult = answer;
+                // Signal only; the page retrieves metadata through its existing origin bridge.
+                notifyPage("Share", "null");
+            });
+        }, "phonehw-share-import");
+        shareWorker.start();
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -650,6 +676,7 @@ public final class PluginPage extends Activity {
         finish();
     }
     @Override protected void onDestroy() {
+        if (shareWorker != null) shareWorker.interrupt();
         gesture.clear();
         closePageServices();
         cancelWebMedia(true);
@@ -1131,6 +1158,10 @@ public final class PluginPage extends Activity {
                 runOnUiThread(() -> confirmAction(name,description,allowed));
                 return ACCEPTED;
             } catch (Exception e) { return DENIED; }
+        }
+
+        @JavascriptInterface public String shareImport() {
+            return authorizedPage() ? shareResult : "{\"state\":\"none\"}";
         }
 
         @JavascriptInterface public String pickFile(String mime) {

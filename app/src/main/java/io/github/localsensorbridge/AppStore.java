@@ -229,6 +229,10 @@ final class AppStore {
             }
         }
         if (multi && runtime >= 5 && spec.has("actions")) keys++;
+        if (multi && runtime >= 6 && spec.has("shareMimeTypes")) {
+            require(ShareMime.valid(spec.optJSONArray("shareMimeTypes")), "invalid_share_mime_types");
+            keys++;
+        }
         require(spec.length() == keys, "unsupported_manifest");
         JSONArray modules = multi ? spec.getJSONArray("modules") : new JSONArray().put(spec.getJSONObject("backend"));
         Set<String> ids = new HashSet<>(), types = new HashSet<>();
@@ -594,6 +598,29 @@ final class AppStore {
         return result;
     }
 
+    static Map<String, String> shareTargets(Context context, List<String> types) {
+        Map<String, String> matches = new java.util.LinkedHashMap<>();
+        File[] dirs = new File(context.getFilesDir(), "phonehw-apps").listFiles();
+        if (dirs == null) return matches;
+        Arrays.sort(dirs);
+        for (File dir : dirs) {
+            String id = dir.getName();
+            if (!id.matches("[a-z][a-z0-9.-]{0,63}") || !new File(dir, "state.json").isFile()) continue;
+            try {
+                AppStore store = new AppStore(context, id);
+                synchronized (store.gate) {
+                    JSONObject state = store.state();
+                    if (state.optBoolean("archived") || !state.has("current")) continue;
+                    Release release = store.new Release(state.getString("current"), state, true);
+                    JSONObject spec = release.manifest.getJSONObject("phonehw");
+                    if (ShareMime.accepts(spec.optJSONArray("shareMimeTypes"), types))
+                        matches.put(id, spec.optString("title", id));
+                }
+            } catch (Exception ignored) { /* Skip broken or concurrently removed tools. */ }
+        }
+        return matches;
+    }
+
     private static JSONObject capabilities(Context context) throws JSONException {
         android.content.pm.PackageManager pm = context.getPackageManager();
         return new JSONObject().put("runtime", CURRENT_RUNTIME)
@@ -602,7 +629,7 @@ final class AppStore {
                 .put("assetFetch", true).put("wasm", true).put("modelFiles", true)
                 .put("dexSession", true).put("dexCamera", true).put("fileExport", true)
                 .put("namedDexModules", true).put("parallelDexSession", true)
-                .put("webCamera", true).put("webMicrophone", true)
+                .put("webCamera", true).put("webMicrophone", true).put("shareImport", true)
                 .put("cameraPermission", context.checkSelfPermission(android.Manifest.permission.CAMERA) ==
                         android.content.pm.PackageManager.PERMISSION_GRANTED)
                 .put("microphonePermission", context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==

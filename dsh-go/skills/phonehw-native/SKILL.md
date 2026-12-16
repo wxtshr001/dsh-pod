@@ -38,6 +38,8 @@ description: 在对话中查找、打开或调用已安装的 PhoneHW 工具，�
 - 相机画面需要识别、跟踪或叠加时，先查 `host.webCamera`。为 true 可用 `sh "$S" new vision 视觉助手 webcamera` 在前台读取画面，详见[网页音视频](references/runtime5.md)。只做着色器滤镜才用 `camera`。Java 分析可用 `dexCamera`，无需向 JS 逐帧发送大块图像。
 - 涉及 Ubuntu 采集、传感器、GPS、相机原始帧、录屏、麦克风、蓝牙、NFC、USB、红外、Wi-Fi RTT 或 GPU/NPU 时，按需读[硬件桥接](references/hardware-bridge.md)，用 `sh "$S" capabilities --bridge` 检查已配置的 PHW3。未连接先说明桥接的启用条件，不索取或打印令牌，不擅自开启服务、采集、写入外设或发送数据。只需要托管页面能力时无需启动桥接。
 
+- 用户想从相册或文件管理器把文件分享进已有/新建插件时，先查 `host.shareImport`，再按[接收系统分享](references/share-import.md)直接修改并发布插件，不要求用户手写 Intent 或安装额外 APK。
+
 ## 自动选择
 
 - 根据需求选择手机 Ubuntu 脚本、托管应用或独立 APK。需要保持 Java 对象、蓝牙扫描或 GATT 回调时先查 `capabilities` 的 `host.dexSession`，用 Camera2 直接分析图像时查 `dexCamera`，需要把结果文件另存为时查 `fileExport`，按[前台 DEX 与文件引用](references/runtime5.md)接入。旧宿主缺少标记时不能只看 `runtime` 数字。
