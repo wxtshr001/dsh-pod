@@ -1,0 +1,157 @@
+name: Publish signed ARM64 APK
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate tag and signing configuration
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.DSH_POD_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.DSH_POD_KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.DSH_POD_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.DSH_POD_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.DSH_POD_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import base64, os, re, sys
+          from pathlib import Path
+          sys.path.insert(0, 'dsh-go')
+          from pod_identity import VERSION
+          version, code = VERSION.split('+')
+          if os.environ['GITHUB_REF_NAME'] != 'v' + version:
+              raise SystemExit('Tag must match pod_identity.VERSION')
+          for key in ('KEYSTORE_B64', 'KEY_ALIAS', 'STORE_PASSWORD', 'KEY_PASSWORD', 'EXPECTED_CERT'):
+              if not os.environ.get(key):
+                  raise SystemExit('Missing required signing secret: ' + key)
+          cert = os.environ['EXPECTED_CERT'].replace(':', '').lower()
+          if not re.fullmatch(r'[a-f0-9]{64}', cert):
+              raise SystemExit('Invalid expected signing certificate fingerprint')
+          temp = Path(os.environ['RUNNER_TEMP'])
+          store = temp / 'pod-release.keystore'
+          store.write_bytes(base64.b64decode(''.join(os.environ['KEYSTORE_B64'].split()), validate=True))
+          props = temp / 'pod-release.properties'
+          def escape(s):
+              # Java Properties is read as ISO-8859-1; preserve all characters.
+              units = s.encode('utf-16-be', errors='surrogatepass')
+              return ''.join('\\u%04x' % int.from_bytes(units[i:i+2], 'big') for i in range(0, len(units), 2))
+          values = {'storeFile': str(store), 'keyAlias': os.environ['KEY_ALIAS'],
+                    'storePassword': os.environ['STORE_PASSWORD'], 'keyPassword': os.environ['KEY_PASSWORD']}
+          props.write_text(''.join(k + '=' + escape(v) + '\n' for k, v in values.items()), encoding='ascii')
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('DSH_POD_KEY_PROPERTIES=' + str(props) + '\n')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare runner and toolchain
+        shell: bash
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu libc6-dev-arm64-cross zstd
+          : "${ANDROID_HOME:? Android SDK is not provisioned}"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then
+            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
+          fi
+          [[ -x "$sdkmanager" ]] || { echo "::error::sdkmanager not found under $ANDROID_HOME"; exit 1; }
+          "$sdkmanager" --version
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-34' 'platforms;android-35' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'ndk;28.2.13676358'
+          git clone --depth 1 --branch 3.47.7 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          printf '%s\n' "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          df -h "$GITHUB_WORKSPACE"
+      - name: Compile and audit signed release
+        shell: bash
+        env:
+          DSH_POD_TOOLS: base
+          EXPECTED_CERT: ${{ secrets.DSH_POD_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export DSH_POD_SOURCE_URL="https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+          flutter --version
+          node --test dsh-go/test/*.test.mjs
+          python3 -B -m unittest discover -s dsh-go -p test_dex_setup.py
+          git clone https://github.com/ccch1mneyyy/dsh-Go.git "$RUNNER_TEMP/dsh-upstream"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          grep -Eq '^Pkg.Revision *= *28\.2\.13676358' "$ANDROID_NDK_HOME/source.properties"
+          python3 -B dsh-go/prepare_source.py "$RUNNER_TEMP/dsh-upstream"
+          cd build/dsh-pod
+          sha256sum --quiet -c SHA256SUMS
+          # Prefer the origin servers in CI; the build still enforces pinned digests and archive signatures.
+          sed -i \
+            -e 's|https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/|https://cdimage.ubuntu.com/|' \
+            -e 's|https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports|https://ports.ubuntu.com/ubuntu-ports|' \
+            -e 's|https://mirrors.tuna.tsinghua.edu.cn/ubuntu"|https://archive.ubuntu.com/ubuntu"|' \
+            -e 's|https://npmmirror.com/mirrors/node|https://nodejs.org/dist|' \
+            upstream/runtime/build-runtime.sh
+          (cd phonehw && bash dsh-go/build-local.sh release)
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          apk=upstream/app/build/app/outputs/flutter-apk/app-arm64-release.apk
+          python3 phonehw/dsh-go/audit_candidate.py . --public --apk "$apk" --cert-sha256 "$EXPECTED_CERT"
+          aapt dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/release-manifest.txt"
+          grep -q 'DexCallService' "$RUNNER_TEMP/release-manifest.txt"
+          grep -q ':phonehw_dex_call' "$RUNNER_TEMP/release-manifest.txt"
+          ! grep -q 'DexWitnessLauncher' "$RUNNER_TEMP/release-manifest.txt" || exit 1
+          python3 - "$apk" <<'PY_DEX'
+          import io, sys, tarfile, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              with tarfile.open(fileobj=io.BytesIO(apk.read('assets/phonehw-bootstrap.tgz')), mode='r:gz') as boot:
+                  names = set(boot.getnames())
+                  assert {'base/dex-sdk/build-dex.sh', 'base/dex-sdk/phonehw-api.jar',
+                          'skill/scripts/setup-dex.py'} <= names
+                  assert not any(p.endswith(('/d8.jar', '/android.jar', '/jdk/bin/java')) for p in names)
+          PY_DEX
+          out="$RUNNER_TEMP/release-assets"
+          mkdir -p "$out"
+          cp "$apk" "$out/DSH-Pod-arm64.apk"
+          cp DSH-Pod-local-source.zip "$out/DSH-Pod-source.zip"
+          apksigner verify --verbose --print-certs "$apk" > "$out/SIGNATURE.txt"
+          (cd "$out" && sha256sum DSH-Pod-arm64.apk DSH-Pod-source.zip SIGNATURE.txt > SHA256SUMS)
+      - name: Remove signing material
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/pod-release.keystore" "$RUNNER_TEMP/pod-release.properties"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-release-assets
+          path: ${{ runner.temp }}/release-assets
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-release-assets
+          path: release-assets
+      - name: Verify and publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "DSH Pod $GITHUB_REF_NAME" --generate-notes --latest \
+            DSH-Pod-arm64.apk DSH-Pod-source.zip SIGNATURE.txt SHA256SUMS
