@@ -83,6 +83,12 @@ internal object PodBootstrap {
         while (true) { val n = input.read(buffer); if (n < 0) break; hash.update(buffer, 0, n) }
         hash.digest()
     }
+    private const val DEX_REQUEST = "install_dex_tools_once"
+
+    fun requestDexTools(context: Context): Boolean =
+        context.getSharedPreferences("pod_bootstrap", Context.MODE_PRIVATE).edit()
+            .putBoolean(DEX_REQUEST, true).commit()
+
     fun prepare(context: Context, root: File): Boolean {
         val state = File(root, "var/lib/dsh-app")
         check(state.isDirectory && !Files.isSymbolicLink(state.toPath()))
@@ -100,12 +106,19 @@ internal object PodBootstrap {
                 }
             } finally { temp.delete() }
         }
+        val settings = context.getSharedPreferences("pod_bootstrap", Context.MODE_PRIVATE)
+        if (settings.getBoolean(DEX_REQUEST, false)) {
+            val request = File(state, "phonehw-dex-request")
+            check(!Files.isSymbolicLink(request.toPath()))
+            request.createNewFile()
+            settings.edit().remove(DEX_REQUEST).apply()
+        }
         return true
     }
     /** Alternate a pending direct start with a compatible attempt: a failure never pins Direct off. */
     fun needsCompatible(root: File): Boolean {
         val state = File(root, "var/lib/dsh-app")
-        if (File(state, "phonehw-ready").isFile) return false
+        if (File(state, "phonehw-ready").isFile && !File(state, "phonehw-dex-request").isFile) return false
         val attempted = File(state, "phonehw-direct-attempted")
         if (attempted.exists()) { attempted.delete(); return false }
         attempted.writeText("pending\n")
@@ -114,7 +127,12 @@ internal object PodBootstrap {
     fun command(arg: String): String {
         val prefix = "echo \$\$ > /tmp/dsh-web.pid; exec /usr/local/bin/dsh "
         if (!arg.startsWith(prefix)) return arg
-        return "timeout 12s sh /phonehw-run.sh || echo '[dsh-pod] PhoneHW setup deferred'; " + arg
+        return "timeout 12s sh /phonehw-run.sh || echo '[dsh-pod] PhoneHW setup deferred'; " +
+            "if [ -f /var/lib/dsh-app/phonehw-dex-request ] && " +
+            "[ -s ~/.dsh/skills/phonehw-native/scripts/setup-dex.py ] && " +
+            "mv -T /var/lib/dsh-app/phonehw-dex-request /var/lib/dsh-app/phonehw-dex-request.started; then " +
+            "nohup sh ~/.dsh/skills/phonehw-native/scripts/plugin.sh setup dex --accept-android-sdk-license " +
+            "</dev/null >/var/lib/dsh-app/phonehw-dex-setup.log 2>&1 & fi; " + arg
     }
 }
 '''

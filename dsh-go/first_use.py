@@ -7,7 +7,7 @@ from tarfile import TarInfo, open as open_tar
 HERE = Path(__file__).resolve().parent
 
 
-def bundle(assets, binaries):
+def bundle(assets, binaries, *, dex_api=None):
     skill = HERE / "skills/phonehw-native"
     sdk = HERE.parent / "ubuntu"
     files = {
@@ -19,6 +19,9 @@ def bundle(assets, binaries):
         "bin/phonehw": sdk / "phonehw-cli",
         "share/phonehw.dsh.patch.yml": sdk / "phonehw.dsh.patch.yml",
     }
+    if dex_api is not None:
+        files["base/dex-sdk/build-dex.sh"] = HERE.parent / "plugins/java/build-dex.sh"
+        files["base/dex-sdk/phonehw-api.jar"] = dex_api
     for path in (sdk / "phonehw").glob("*.py"):
         files["python/phonehw/" + path.name] = path
     # Include the exact reviewed source, not a second fork of the Vulkan example.
@@ -46,7 +49,7 @@ def bundle(assets, binaries):
     with open_tar(payload, "w:gz") as archive:
         for name, path in sorted(files.items()):
             data = path.read_bytes()
-            if name not in ("base/page", "base/libphonehw.so.3", "python/phonehw/libphonehw.so.3"):
+            if path.suffix != ".jar" and name not in ("base/page", "base/libphonehw.so.3", "python/phonehw/libphonehw.so.3"):
                 data = data.replace(b"\r\n", b"\n")
             entry = TarInfo(name)
             entry.size = len(data)

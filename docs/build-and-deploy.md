@@ -84,6 +84,18 @@ bash dsh-go/build-local.sh debug
 DSH_POD_TOOLS=base bash dsh-go/build-local.sh debug
 ```
 
+准备 Android 本机环境时，「同时下载 DEX 编译工具链」默认关闭。勾选并接受 Android SDK 许可后，Pod 会在基础环境准备后尝试后台下载 JDK 17（ARM64）、D8 和 android.jar，约 321 MB；预留至少 900 MiB 空间。组件使用固定版本和 SHA-256 验证，实编探针过后才安装至 `/opt/phonehw/java`；失败不影响基础环境，不覆盖已有工具链。
+
+已安装环境可按需补装。先读 [Android SDK 许可](https://developer.android.com/studio/terms)，确认接受后运行：
+
+```sh
+S="$HOME/.dsh/skills/phonehw-native/scripts/plugin.sh"
+sh "$S" setup dex --accept-android-sdk-license
+sh "$S" doctor dex
+```
+
+后台下载的结果可从 `/var/lib/dsh-app/phonehw-dex-setup.log` 查看。预编译 DEX 的运行、纯网页工具和 C/C++ 工具链不受这个选项影响。
+
 完整工具链只用于本地调试，需要 Linux 的 `dpkg-deb`、Android SDK 36、Build Tools 36.0.0、NDK 27.2 和可访问的 Ubuntu ARM64 软件镜像。使用 [Clang 打包脚本](../plugins/toolchain/build.sh) 和 [Java 打包脚本](../plugins/java/package.sh)，在**构建机**下载并校验依赖。工具随引擎层安装，首次检查或构建对应任务时启用，已有本地安装优先。该模式会增加包体和磁盘占用，不应用于公开发行。
 
 ### 4.3 全新安装检查

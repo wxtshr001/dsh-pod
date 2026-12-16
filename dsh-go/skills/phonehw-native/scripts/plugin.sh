@@ -12,7 +12,12 @@ activate_tool() {
         ln -sT "$bundled" "$target" 2>/dev/null || test -d "$target" || return 1
     fi
     if [ ! -d "$target" ]; then
-        echo "PhoneHW $1 unavailable in this build. Web tools still work. Use the offline development kit for this feature." >&2
+        if [ "$1" = java ]; then
+            echo 'DEX runtime support does not imply a compiler. Tools are missing at /opt/phonehw/java.' >&2
+            echo 'After your approval and SDK license acceptance: plugin.sh setup dex --accept-android-sdk-license' >&2
+        else
+            echo "PhoneHW $1 unavailable in this build. Web tools still work. Use the offline development kit for this feature." >&2
+        fi
         return 1
     fi
 }
@@ -35,11 +40,7 @@ doctor_native() {
 doctor_dex() {
     shared_doctor
     activate_tool java
-    for file in build-dex.sh d8.jar android.jar phonehw-api.jar jdk/bin/jar; do
-        test -s "$base/java/$file" || { echo "Missing $base/java/$file" >&2; exit 1; }
-    done
-    "$base/java/jdk/bin/javac" -version
-    "$base/java/jdk/bin/java" -cp "$base/java/d8.jar" com.android.tools.r8.D8 --version
+    python3 -I -S "$skill/scripts/setup-dex.py" --probe
 }
 doctor_dev() {
     for tool in git python3 node grep find; do
@@ -132,6 +133,13 @@ case "${1:-}" in
     hub-status|inventory|clean-link) node "$skill/scripts/library.mjs" "$@" ;;
     clean-build) shift; node "$skill/scripts/cache.mjs" clean "$@" ;;
     agent) shift; node "$skill/scripts/agent.mjs" "$@" ;;
+    setup)
+        if [ "$#" != 3 ] || [ "$2" != dex ] || [ "$3" != --accept-android-sdk-license ]; then
+            echo 'Usage: plugin.sh setup dex --accept-android-sdk-license' >&2
+            echo 'Optional download (~321 MB); review https://developer.android.com/studio/terms first.' >&2
+            exit 2
+        fi
+        exec python3 -I -S "$skill/scripts/setup-dex.py" "$3" ;;
     doctor)
         case "${2:-native}" in
             native) doctor_native ;;
@@ -271,5 +279,5 @@ JS
             release open >/dev/null
         fi
         echo 'Page opened' ;;
-    *) echo 'plugin.sh capabilities [--bridge] [--system] [--dev] | deps --help | hub-install | hub-status | inventory | clean-build [--confirm id --preview digest] | clean-link --id id --confirm id | agent [--request-id id] [--at version revision] find|find-archived|help|context|run|receipt|handoff|open ... | doctor [web|native|dex|session|hybrid|camera|dev] | new slug title [web|native|dex|session|hybrid|camera|webcamera] [microphone|ir.transmit|web-permissions-csv] [--plugin] | limit-history | grant-page | build | check | install | open | publish | rollback version | status [--id id] | list | logs | inspect | diagnose | screenshot [path] | import dir [name] | import-model dir name | gc [--id id] [--apply] [version ...] | archive [--id id] | restore [--id id] | uninstall [--id id] version --confirm id [--clear-data] | clear-data [--id id] --confirm id | action id [input]' >&2; exit 2 ;;
+    *) echo 'plugin.sh capabilities [--bridge] [--system] [--dev] | setup dex --accept-android-sdk-license | deps --help | hub-install | hub-status | inventory | clean-build [--confirm id --preview digest] | clean-link --id id --confirm id | agent [--request-id id] [--at version revision] find|find-archived|help|context|run|receipt|handoff|open ... | doctor [web|native|dex|session|hybrid|camera|dev] | new slug title [web|native|dex|session|hybrid|camera|webcamera] [microphone|ir.transmit|web-permissions-csv] [--plugin] | limit-history | grant-page | build | check | install | open | publish | rollback version | status [--id id] | list | logs | inspect | diagnose | screenshot [path] | import dir [name] | import-model dir name | gc [--id id] [--apply] [version ...] | archive [--id id] | restore [--id id] | uninstall [--id id] version --confirm id [--clear-data] | clear-data [--id id] --confirm id | action id [input]' >&2; exit 2 ;;
 esac

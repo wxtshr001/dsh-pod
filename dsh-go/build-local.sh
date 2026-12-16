@@ -16,6 +16,7 @@ unset DSH_SIDE_BUILD DSH_RUN_BUILD
 bash gradlew :bridge:assembleRelease
 mkdir -p build
 cp bridge/build/outputs/aar/bridge-release.aar build/phonehw-release.aar
+python3 -B plugins/java/api.py build/phonehw-release.aar build/phonehw-api.jar
 aarch64-linux-gnu-gcc -std=c11 -O2 -fPIC -Wall -Wextra -Werror -Iubuntu/native \
   -shared -Wl,-soname,libphonehw.so.3 -Wl,--no-undefined ubuntu/native/phonehw.c -o build/libphonehw.so.3
 aarch64-linux-gnu-gcc -std=c11 -O2 -Wall -Wextra -Werror -Iubuntu/native \
@@ -30,7 +31,7 @@ sys.path.insert(0, 'dsh-go')
 from apply import stage_bridge
 from first_use import bundle
 output = stage_bridge(Path(sys.argv[1]))
-bundle(output / "assets", Path("build"))
+bundle(output / "assets", Path("build"), dex_api=Path("build/phonehw-api.jar"))
 PY
 tar --exclude=__pycache__ -czf build/phonehw-native.tar.gz -C dsh-go/skills phonehw-native
 # Private offline development kit. Never silently redistribute Android SDK components.

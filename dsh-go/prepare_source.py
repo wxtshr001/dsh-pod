@@ -105,6 +105,7 @@ def prepare(repo, out):
     from pod_services import stage_services
     from pod_identity import stage_identity
     from pod_bootstrap import stage_bootstrap
+    from pod_dex_setup_ui import stage_dex_setup
     from first_use import stage_toolchains
 
     if out.exists():
@@ -119,6 +120,7 @@ def prepare(repo, out):
         stage_pod_assets(host)
         stage_identity(host)
         stage_bootstrap(host)
+        stage_dex_setup(host)
         stage_toolchains(host)
         for path in local_files():
             target = work / "phonehw" / path.relative_to(ROOT)
