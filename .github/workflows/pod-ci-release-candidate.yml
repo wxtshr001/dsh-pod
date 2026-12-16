@@ -91,29 +91,29 @@ jobs:
           mkdir -p "$RUNNER_TEMP/encrypted-release"
           cat > "$RUNNER_TEMP/transport.crt" <<'POD_CERT'
           -----BEGIN CERTIFICATE-----
-          MIIENTCCAp2gAwIBAgIUSiHxucQ9551R+PLolwHFm1jl3bswDQYJKoZIhvcNAQEL
-          BQAwKjEoMCYGA1UEAwwfRFNIIFBvZCBidWlsZCBhcnRpZmFjdCB0cmFuc2ZlcjAe
-          Fw0yNjEyMTYwNDAwMDBaFw0yNjEyMjMwNDAwMDBaMCoxKDAmBgNVBAMMH0RTSCBQ
-          b2QgYnVpbGQgYXJ0aWZhY3QgdHJhbnNmZXIwggGiMA0GCSqGSIb3DQEBAQUAA4IB
-          jwAwggGKAoIBgQDhPu9iuv3yjEKC0qovlDJVj8IyUZ2INYeYU+f+Uo8o5VoJh4Xr
-          DnuCcNebNidIHj2/Lu+OWQJdFU1knuRCNhFDJuH3bcZqRQ4LLRMaexrfIn5/0PaG
-          +Fm2cIlJY0SUtOsWePl/kRncbTH50fJBzUG36Bd4pANTwYFCPkuNKHStWE0UeYAb
-          2RToqCRV9j7SJcf4oESrwpPYdheU5EjRyER/2+GEsChyaTudad1w3WIGemvDNJiW
-          Oo9f+EZowQnXCZmpk4ZfMp+z04j/+TJaXAO+wlaYXmDmxImuN6QQFcSgoYjbLm04
-          64FX3sP6EG/rPwAPxUQ0tidbFabVjPmgxx0Jug/NvSgzMcMiWekTAs6ZxlJFon28
-          KOcnSz8ypUTorpwEuHegGzAJSi8L9x65RLPrIRjtnVs6oF5TF77MezkyMuTMKQqJ
-          dbPav9P4jpqkwl8Tg0EXXGdIkCnfOAPbpIr3UyNb9827NoSxE2Tv1wC3bjzdq//Y
-          /1Mas4EdzsC/tzsCAwEAAaNTMFEwHQYDVR0OBBYEFHJiz3M0mZD3aEJt7wOs3eoJ
-          TmrsMB8GA1UdIwQYMBaAFHJiz3M0mZD3aEJt7wOs3eoJTmrsMA8GA1UdEwEB/wQF
-          MAMBAf8wDQYJKoZIhvcNAQELBQADggGBANMZvW3CmK3sQgUyO6v6avZkcy6BZ58s
-          3pddrmtcY4FWvL4b8pvfy5JEPu7s7TX6EcjkgQmsRKj+Ql6eB1tEWBfDUfWg++k3
-          jn/lp1hrZa/PTJRiN/VFa01JC3wrgvu7NVPFwpRW7d915RkCuxOoTiP2Syq8bmy+
-          CzWRfUgpV9rMvwnplK6AZztH93AfJ3GpOsg3x+nLRV5MSBENRA1vQFiwufUCGo62
-          8pG5Q9wx4Uif1C4pgQMVRd2GWRF3+GE7n/KmbHjaXd2mzM9hcHzS6Ce9fZOo9Ldp
-          Yu+wmLC214NwoG5CFhOs2FtLRp8LNTD5mSRMPnyelQ7ACZYPwu22u01Ste+IIF5D
-          3cLGBDHCrok2LoxjgVKZUvr8Baitgx4zJY+RFzlkm6xhBoOJRvFeXYfWfqUVSY+p
-          v5AJvC4pTGYzKVVLsTlYPARUcTGv/FpJcoheVXnWmQGQFX0Dq+ZpJZGteFeDgPbu
-          Kx9YLEh+fK0Z6/9aQgUAVHoNWRf7JOsDYA==
+          MIIEQzCCAqugAwIBAgIUSxdVC7KfCfpKx0iilbIyBjrBragwDQYJKoZIhvcNAQEL
+          BQAwMTEvMC0GA1UEAwwmRFNIIFBvZCBvbmUtdXNlIHRlc3QgYXJ0aWZhY3QgdHJh
+          bnNmZXIwHhcNMjYxMjE2MDQxMjM4WhcNMjYxMjE5MDQxMjM4WjAxMS8wLQYDVQQD
+          DCZEU0ggUG9kIG9uZS11c2UgdGVzdCBhcnRpZmFjdCB0cmFuc2ZlcjCCAaIwDQYJ
+          KoZIhvcNAQEBBQADggGPADCCAYoCggGBAJL63mqZW4Jb5AGkNx7YRz6GZVs+h97M
+          Sq5nVAOu6wpeO8MqyDCL8BUgiSXmyZfsYGol4UY5YqLT4oJRcB96joM8oItjEPUP
+          ma9LdSnCwSgUyb/0jc3jgZXX2kiqSMZ7PtQLUkKhkfvmdMIbTQTU7uHiG4UU+kWF
+          vhrIdF7Jkc/zR8WPVpat2rsgkKBh18yiHD95MUXxDX4aD6JLjhlhA8BJZiXDuMfy
+          rub1dN1tVFZpgdMusC2olwhS8ylr4Fb1fnw+lUkqpGqA4nTnUz4xFoKUSadAnf/W
+          Xgipb1Gblq+p3fQATwACXEb0TMZrhDJJmmtMLmFN8sO9vgq7XscftHYzYHZQ/1jv
+          lEcRm5uI+uccu2+eppk5+jl7R66B/rI8FX3pfrR4T4cY6UI/wEd1OKqWRNbvs6Qd
+          5zYTXR7UtKu3a74aeMAZCIAcNk5OY4F91T2/hUjPDvjE3bUr/e/nUZyy8oTaX1oL
+          SLqOumawe84fomc3krTRN9cbtJ7jByzvZwIDAQABo1MwUTAdBgNVHQ4EFgQUINNb
+          bL1Zxg4DHMurhkiNr87VMhcwHwYDVR0jBBgwFoAUINNbbL1Zxg4DHMurhkiNr87V
+          MhcwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAiV52NJTocQyY
+          tzGqZFpgX8kCzEmzPpGGllCn2H5RX8U4YHF9X0evHkn7YA11nC90k71cR8kAnHEw
+          EtnVD4dexpu+gsDVunL4DgOR1rbxmaDWuaN3UehdwbHXpBF68NIKnuxvcxQgbPxp
+          WvPlxY/caPhX0uz9Y/Q5mIDY2ZvUdhjpQvgPKZ1B/CBwqpbTgyzNaG2f107oQJyO
+          MT3Ap4fId0uyROlGckMXnmQfJkH73NwAL5hiB7oaZz0rc4ZZUa108BgAImY1jpZX
+          PUwJYipSlR1rdFDds/wDw63IEnYtZEn1yS9RZ4jSbLLvkK6gUHn78dWwkX+q0B3V
+          L4HgLqyU9GRt69s4gooBibw3M4VqyOG88RJRVtjbb3opAjfqYCP72dAQiceP3kaJ
+          9YIqBA78pEZGAwviXSwGSOg12riEDQOLdZ7aV2XhkqlbfInhUNhO7XAZmWX9B63j
+          w4NTQT+F64vPtxAscg4xXpSWAMx3Mi13zrxE2cNArVdggnruAETh
           -----END CERTIFICATE-----
           POD_CERT
           openssl cms -encrypt -binary -aes-256-gcm -in "$apk" -outform DER \
