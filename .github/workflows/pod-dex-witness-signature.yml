@@ -1,0 +1,71 @@
+name: Verify and re-sign Pod DEX witness
+on:
+  push:
+    branches: [dot/github-actions-dex-witness]
+    paths: ['.github/workflows/pod-dex-witness-signature.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  repackage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pod-arm64-debug-dex-witness
+          repository: wxtshr001/dsh-pod
+          run-id: 49694708540
+          github-token: ${{ github.token }}
+          path: original
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify original bytes, then sign with v1 v2 v3
+        shell: bash
+        run: |
+          set -euo pipefail
+          IN=original/DSH-Pod-DexWitness-arm64.apk
+          printf '%s  %s\n' a87e311fcaf9b44fae462ea0a86d4fe9d929cf5cbca11b35606fc2bb7b53b81c "$IN" | sha256sum -c
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          if [[ ! -x "$sdk/apksigner" ]]; then
+            mgr="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
+            "$mgr" --sdk_root="$ANDROID_HOME" --install 'build-tools;36.0.0'
+          fi
+          "$sdk/apksigner" verify --verbose --print-certs "$IN"
+          "$sdk/zipalign" -P 16 -f 4 "$IN" "$RUNNER_TEMP/aligned.apk"
+          export KEY_PASS
+          KEY_PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/dex-witness.p12" -storetype PKCS12 \
+            -storepass:env KEY_PASS -keypass:env KEY_PASS -alias witness -keyalg RSA -keysize 2048 \
+            -validity 3650 -dname 'CN=DSH Pod DEX Witness Test,O=DSH Pod'
+          mkdir -p out
+          OUT=out/DSH-Pod-DexWitness-arm64-signed.apk
+          "$sdk/apksigner" sign --ks "$RUNNER_TEMP/dex-witness.p12" --ks-key-alias witness \
+            --ks-pass env:KEY_PASS --key-pass env:KEY_PASS --min-sdk-version 23 \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --v4-signing-enabled false --out "$OUT" "$RUNNER_TEMP/aligned.apk"
+          "$sdk/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$OUT" | tee out/SIGNATURE.txt
+          for v in 1 2 3; do
+            grep -E "^Verified using v$v scheme .*: true$" out/SIGNATURE.txt
+          done
+          "$sdk/zipalign" -c -P 16 4 "$OUT"
+          "$sdk/aapt" dump badging "$OUT" | grep -F "package: name='io.github.dshpod.app.dexwitness'"
+          python3 - "$IN" "$OUT" <<'PY'
+          import re, sys, zipfile
+          def entries(z):
+              return {e.filename: (e.file_size, e.CRC) for e in z.infolist()
+                      if not re.fullmatch(r'META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))', e.filename, re.I)}
+          with zipfile.ZipFile(sys.argv[1]) as old, zipfile.ZipFile(sys.argv[2]) as new:
+              assert entries(old) == entries(new)
+              assert new.testzip() is None
+          PY
+          (cd out && sha256sum DSH-Pod-DexWitness-arm64-signed.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pod-arm64-dex-witness-signed
+          path: out/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
