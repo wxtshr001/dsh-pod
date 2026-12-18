@@ -57,6 +57,7 @@ test('uses host capabilities when available and returns only the known host fiel
       runtime: 5,
       webCamera: true,
       dexCamera: true,
+      bleRead: true,
       webMicrophone: false,
       assetFetch: true,
       wasm: true,
@@ -79,6 +80,7 @@ test('uses host capabilities when available and returns only the known host fiel
   assert.equal(result.host.runtime, 5)
   assert.equal(result.host.webCamera, true)
   assert.equal(result.host.dexCamera, true)
+  assert.equal(result.host.bleRead, true)
   assert.equal(result.host.webMicrophone, false)
   assert.equal(result.host.wasm, true)
   assert.equal(result.host.systemActions, true)
@@ -105,6 +107,7 @@ test('falls back to list when the host is old or returns no usable runtime', asy
   assert.equal(result.host.groupedSensorStart, null)
   assert.equal(result.host.independentHaptic, null)
   assert.equal(result.host.webMediaRoutes, null)
+  assert.equal(result.host.bleRead, null)
   assert.equal(result.host.dexCamera, false)
 })
 

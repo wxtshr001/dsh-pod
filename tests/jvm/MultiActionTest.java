@@ -127,6 +127,8 @@ public final class MultiActionTest extends PluginRunner {
             Files.write(inbox.resolve(name), code);
             files.put(new JSONObject().put("path", name).put("size", code.length).put("sha256", digest));
         }
+        // Also verify bluetooth can coexist with oneshot native + dex modules and actions.
+        spec.getJSONArray("permissions").put("bluetooth");
         byte[] manifest = new JSONObject().put("id", ID).put("version", "1.1.0").put("phonehw", spec)
                 .put("files", files).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(inbox.resolve(".manifest.json"), manifest);
@@ -147,7 +149,7 @@ public final class MultiActionTest extends PluginRunner {
 
         // A foreground DEX may coexist with native actions, but cannot itself be invoked headlessly.
         spec.getJSONArray("modules").getJSONObject(1).put("mode", "session");
-        spec.getJSONArray("permissions").put("bluetooth").put("camera").put("camera.web").put("microphone.web");
+        spec.getJSONArray("permissions").put("camera").put("camera.web").put("microphone.web");
         publish.put("expectedRevision", revision);
         for (boolean withDexAction : new boolean[]{true, false}) {
             if (!withDexAction) spec.getJSONArray("actions").remove(2);
@@ -172,7 +174,7 @@ public final class MultiActionTest extends PluginRunner {
             assert caps.contains("camera.web") && caps.contains("microphone.web");
             JSONObject features = AppStore.handle(context, new JSONObject().put("op", "capabilities"), this);
             assert features.getBoolean("webCamera") && features.getBoolean("webMicrophone");
-            for (String feature : java.util.List.of("assetFetch", "wasm", "modelFiles", "sensorStream", "locationStream", "systemActions"))
+            for (String feature : java.util.List.of("assetFetch", "wasm", "modelFiles", "sensorStream", "locationStream", "systemActions", "bleRead"))
                 assert features.getBoolean(feature);
             assert !features.getBoolean("cameraHardware") && !features.getBoolean("microphoneHardware");
             assert !features.getBoolean("cameraPermission") && !features.getBoolean("microphonePermission");

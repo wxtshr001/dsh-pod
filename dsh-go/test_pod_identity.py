@@ -52,6 +52,7 @@ class IdentityTest(unittest.TestCase):
             patch = Path(__file__).resolve().with_name("phonehw-side.patch")
             subprocess.run(["git", "apply", str(patch)], cwd=root, check=True)
             upstream_manifest = (root / "app/android/app/src/main/AndroidManifest.xml").read_text("utf-8")
+            self.assertIn('android.permission.BLUETOOTH" tools:node="remove"', upstream_manifest)
             self.assertIn('android.permission.MODIFY_AUDIO_SETTINGS" tools:node="remove"', upstream_manifest)
             stage_identity(root)
             android = root / "app/android/app"
@@ -60,7 +61,9 @@ class IdentityTest(unittest.TestCase):
             self.assertIn('<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />', manifest)
             self.assertNotIn('android.permission.MODIFY_AUDIO_SETTINGS" tools:node="remove"', manifest)
             self.assertIn('<uses-permission android:name="android.permission.RECORD_AUDIO" />', manifest)
-            self.assertIn('android.permission.BLUETOOTH" tools:node="remove"', manifest)
+            self.assertIn('<uses-permission android:name="android.permission.BLUETOOTH" />', manifest)
+            self.assertIn('<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />', manifest)
+            self.assertNotIn('android.permission.BLUETOOTH" tools:node="remove"', manifest)
             self.assertIn(f'applicationId = "{APP_ID}"', gradle)
             self.assertIn('namespace = "io.github.ccch1mneyyy.dsh_app"', gradle)
             self.assertIn('buildConfigField("boolean", "PHONEHW", "true")', gradle)

@@ -137,10 +137,9 @@ export function validateSchema3(spec) {
   const allowedPermissions = new Set(['ir.transmit'])
   if (spec.minRuntime >= 5) {
     for (const permission of ['camera', 'camera.web', 'microphone.web', 'files.pick', 'haptic',
-      'wasm', 'model.files', 'sensors', 'location', 'system.actions']) allowedPermissions.add(permission)
+      'wasm', 'model.files', 'sensors', 'location', 'system.actions', 'bluetooth']) allowedPermissions.add(permission)
   }
   if (nativeSessionAvailable) allowedPermissions.add('microphone')
-  if (dexSessionAvailable) allowedPermissions.add('bluetooth')
   return validPermissions(spec.permissions, allowedPermissions)
 }
 

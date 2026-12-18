@@ -297,10 +297,9 @@ final class AppStore {
         for (int i = 0; i < permissions.length(); i++) {
             String permission = permissions.getString(i);
             require(seen.add(permission) && (audio && permission.equals("microphone") ||
-                    dexSession && permission.equals("bluetooth") ||
                     multi && (permission.equals("ir.transmit") || runtime >= 5 &&
                             Set.of("camera","camera.web","microphone.web","files.pick","haptic", "wasm", "model.files",
-                                    "sensors", "location", "system.actions").contains(permission))), "unsupported_permission");
+                                    "sensors", "location", "system.actions", "bluetooth").contains(permission))), "unsupported_permission");
         }
     }
 
@@ -600,7 +599,7 @@ final class AppStore {
                 .put("sensorStream", true).put("locationStream", true).put("systemActions", true)
                 .put("groupedSensorStart", true).put("independentHaptic", true).put("webMediaRoutes", true)
                 .put("assetFetch", true).put("wasm", true).put("modelFiles", true)
-                .put("dexSession", true).put("dexCamera", true).put("fileExport", true)
+                .put("dexSession", true).put("dexCamera", true).put("bleRead", true).put("fileExport", true)
                 .put("namedDexModules", true).put("parallelDexSession", true)
                 .put("webCamera", true).put("webMicrophone", true)
                 .put("cameraPermission", context.checkSelfPermission(android.Manifest.permission.CAMERA) ==

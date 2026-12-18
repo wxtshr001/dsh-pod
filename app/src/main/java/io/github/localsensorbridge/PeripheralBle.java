@@ -54,9 +54,24 @@ final class PeripheralBle {
     private final Context context;
     private final AtomicBoolean scanning = new AtomicBoolean();
     private volatile Map<String, BluetoothDevice> scannedPeers = Map.of();
+    private volatile CompletableFuture<Void> activeScan;
+    private volatile GattSession activeGatt;
+    private volatile boolean cancelled;
 
     PeripheralBle(Context context) {
         this.context = context;
+    }
+
+    void reset() {
+        cancelled = false;
+    }
+
+    void cancel() {
+        cancelled = true;
+        CompletableFuture<Void> scan = activeScan;
+        if (scan != null) scan.completeExceptionally(failure(409, "ble_cancelled"));
+        GattSession session = activeGatt;
+        if (session != null) session.cancel();
     }
 
     JSONObject scan(int seconds) throws Exception {
@@ -66,6 +81,7 @@ final class PeripheralBle {
         if (scanner == null) throw failure(503, "ble_scanner_unavailable");
         if (!scanning.compareAndSet(false, true)) throw failure(409, "ble_scan_busy");
         CompletableFuture<Void> failed = new CompletableFuture<>();
+        activeScan = failed;
         Map<String, ScanResult> results = new HashMap<>();
         ScanCallback callback = new ScanCallback() {
             @Override public void onScanResult(int type, ScanResult result) {
@@ -80,9 +96,11 @@ final class PeripheralBle {
         };
         boolean started = false;
         try {
+            if (cancelled) throw failure(409, "ble_cancelled");
             scanner.startScan(null, new ScanSettings.Builder()
                     .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), callback);
             started = true;
+            if (cancelled) throw failure(409, "ble_cancelled");
             try {
                 failed.get(seconds, TimeUnit.SECONDS);
             } catch (TimeoutException elapsed) {
@@ -92,6 +110,7 @@ final class PeripheralBle {
                 throw error;
             }
         } finally {
+            activeScan = null;
             try {
                 if (started) scanner.stopScan(callback);
             } finally {
@@ -229,14 +248,18 @@ final class PeripheralBle {
         String address = required(query, "address").toUpperCase(Locale.ROOT);
         if (!BluetoothAdapter.checkBluetoothAddress(address)) throw failure(400, "invalid_ble_address");
         GattSession session = new GattSession();
+        activeGatt = session;
         try {
+            if (cancelled) throw failure(409, "ble_cancelled");
             BluetoothAdapter adapter = adapter();
             BluetoothDevice peer = scannedPeers.get(address);
             if (peer == null) peer = adapter.getRemoteDevice(address);
-            session.gatt = peer.connectGatt(context, false, session.callback, BluetoothDevice.TRANSPORT_LE);
-            if (session.gatt == null) throw failure(503, "ble_connect_start_failed");
+            BluetoothGatt gatt = peer.connectGatt(context, false, session.callback, BluetoothDevice.TRANSPORT_LE);
+            if (gatt == null) throw failure(503, "ble_connect_start_failed");
+            if (!session.attach(gatt) || cancelled) throw failure(409, "ble_cancelled");
             waitFor(session.connected, OP_TIMEOUT, "ble_connect_timeout");
-            if (!session.gatt.discoverServices()) throw failure(503, "ble_discover_start_failed");
+            if (cancelled) throw failure(409, "ble_cancelled");
+            if (!gatt.discoverServices()) throw failure(503, "ble_discover_start_failed");
             waitFor(session.discovered, OP_TIMEOUT, "ble_discover_timeout");
             return session;
         } catch (Exception error) {
@@ -273,8 +296,9 @@ final class PeripheralBle {
 
     private record Reading(byte[] value, long timestamp) { }
 
-    private static final class GattSession implements AutoCloseable {
+    private final class GattSession implements AutoCloseable {
         private BluetoothGatt gatt;
+        private boolean closed;
         private volatile BluetoothGattCharacteristic characteristic;
         private final CompletableFuture<Void> connected = new CompletableFuture<>();
         private final CompletableFuture<Void> discovered = new CompletableFuture<>();
@@ -357,12 +381,40 @@ final class PeripheralBle {
             else result.completeExceptionally(failure(503, operation + "_failed_" + status));
         }
 
-        @Override public void close() {
-            if (gatt == null) return;
+        synchronized boolean attach(BluetoothGatt connectedGatt) {
+            if (closed) {
+                try {
+                    connectedGatt.disconnect();
+                } finally {
+                    connectedGatt.close();
+                }
+                return false;
+            }
+            gatt = connectedGatt;
+            return true;
+        }
+
+        void cancel() {
+            SensorServer.ApiException error = failure(409, "ble_cancelled");
+            connected.completeExceptionally(error);
+            discovered.completeExceptionally(error);
+            read.completeExceptionally(error);
+            written.completeExceptionally(error);
+            configured.completeExceptionally(error);
+            close();
+        }
+
+        @Override public synchronized void close() {
+            if (closed) return;
+            closed = true;
+            if (activeGatt == this) activeGatt = null;
+            BluetoothGatt current = gatt;
+            gatt = null;
+            if (current == null) return;
             try {
-                gatt.disconnect();
+                current.disconnect();
             } finally {
-                gatt.close();
+                current.close();
             }
         }
     }

@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import io.github.localsensorbridge.SensorServer.ApiException;
@@ -244,6 +245,9 @@ public final class PluginPage extends Activity {
     private final PageGesture gesture = new PageGesture();
     private volatile boolean active;
     private PeripheralFeatures hardware;
+    private PeripheralBle ble;
+    private final AtomicBoolean bleBusy = new AtomicBoolean();
+    private volatile int bleGeneration;
     private DexRunner.Call currentCall;
     private final BluetoothAccess bluetoothAccess = new BluetoothAccess();
     private final PagePermissions permissionGate = new PagePermissions();
@@ -264,6 +268,11 @@ public final class PluginPage extends Activity {
     private synchronized void stopSession() {
         dexSession.cancel();
         if (session != null) session.cancel();
+    }
+
+    private void stopBle() {
+        bleGeneration++;
+        if (ble != null) ble.cancel();
     }
 
     // Only one WebView callback in flight. A busy renderer gets the latest snapshot.
@@ -412,6 +421,7 @@ public final class PluginPage extends Activity {
             label = UUID.nameUUIDFromBytes(label.getBytes(StandardCharsets.UTF_8)) + ".app";
         origin = "https://" + label + (page.release == null ? ".inline" : "") + ".phonehw.invalid/";
         hardware = new PeripheralFeatures(this);
+        if (page.bluetooth) ble = new PeripheralBle(getApplicationContext());
         // The host menu must never count as a page gesture for hardware or grant requests.
         web = new WebView(this) {
             @Override public boolean dispatchTouchEvent(MotionEvent event) {
@@ -613,6 +623,7 @@ public final class PluginPage extends Activity {
         if (streams != null) streams.stopAll();
         if (system != null) system.pause();
         if (desktopPending) failDesktop("launch_cancelled");
+        stopBle();
         stopSession();
         stopCamera();
         gesture.clear();
@@ -653,6 +664,7 @@ public final class PluginPage extends Activity {
         gesture.clear();
         closePageServices();
         cancelWebMedia(true);
+        stopBle();
         stopSession();
         stopCamera();
         if (currentCall != null) currentCall.cancel();
@@ -1100,6 +1112,57 @@ public final class PluginPage extends Activity {
             if (!tapped()) return TAP;
             String result = requestNativeBluetooth();
             return PERMISSION_PENDING.equals(result) ? ACCEPTED : result;
+        }
+
+        @JavascriptInterface public String ble(String action, String payload, String requestId) {
+            if (page == null || !page.bluetooth || page.release == null || !authorizedPage()) return DENIED;
+            if (requestId == null || !requestId.matches("[a-zA-Z0-9_-]{1,64}")) return INVALID;
+            Map<String, String> query = PageBleArgs.query(action, payload);
+            if (query == null) return INVALID;
+            if (!BluetoothAccess.legacyDeclared(PluginPage.this)) return "{\"error\":\"bluetooth_not_declared\"}";
+            if (!tapped()) return TAP;
+            if (!BluetoothAccess.granted(PluginPage.this)) return requestNativeBluetooth();
+            if (ble == null || !bleBusy.compareAndSet(false, true)) return "{\"error\":\"ble_busy\"}";
+            final int generation = bleGeneration;
+            ble.reset();
+            new Thread(() -> {
+                JSONObject result;
+                try {
+                    result = switch (action) {
+                        case "scan" -> ble.scan(Integer.parseInt(query.get("seconds")));
+                        case "services" -> ble.services(query);
+                        case "read" -> new JSONObject().put("value_base64", PeripheralFeatures.base64(ble.read(query)));
+                        default -> throw new IllegalStateException();
+                    };
+                } catch (ApiException e) {
+                    result = bleError(e.getMessage());
+                } catch (SecurityException e) {
+                    result = bleError("permission_denied");
+                } catch (Exception e) {
+                    result = bleError("ble_failed");
+                } finally {
+                    bleBusy.set(false);
+                }
+                JSONObject finalResult = result;
+                runOnUiThread(() -> {
+                    if (generation != bleGeneration || !authorizedPage() || isFinishing() || isDestroyed()) return;
+                    try {
+                        notifyPage("Ble", new JSONObject().put("requestId", requestId)
+                                .put("action", action).put("result", finalResult).toString());
+                    } catch (org.json.JSONException invalid) {
+                        record("ble_result_failed");
+                    }
+                });
+            }, "phonehw-ble").start();
+            return ACCEPTED;
+        }
+
+        private JSONObject bleError(String error) {
+            try {
+                return new JSONObject().put("error", error == null || error.isEmpty() ? "ble_failed" : error);
+            } catch (org.json.JSONException impossible) {
+                return new JSONObject();
+            }
         }
 
         @JavascriptInterface public String dexSession(String action, String payload) {

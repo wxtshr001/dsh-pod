@@ -156,16 +156,21 @@ def stage_identity(root):
     if ('android:label="${appLabel}"' not in manifest or
             re.search(r'android:authorities="(?!\$\{applicationId\}\.)', manifest)):
         raise ValueError("check application label and provider authorities")
-    # Pod's WebView microphone needs Android's audio routing permission. The
-    # upstream app removes it for its data-only Remote, so change only the
-    # exported Pod manifest and fail if that upstream declaration changes.
+    # Pod's WebView microphone needs audio routing, and targetSdk-28 BLE needs
+    # legacy Bluetooth permissions. The upstream app removes both for its
+    # data-only Remote, so restore them only in the exported Pod manifest and
+    # fail if those upstream declarations change.
+    manifest = once(manifest,
+                    '<uses-permission android:name="android.permission.BLUETOOTH" tools:node="remove" />',
+                    '<uses-permission android:name="android.permission.BLUETOOTH" />\n'
+                    '    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />')
     manifest = once(manifest,
                     '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" tools:node="remove" />',
                     '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />')
     manifest = once(manifest,
                     "<!-- flutter_webrtc's AudioSwitch asks for these; DSH Remote is data only and must not\n"
                     "         manage system audio routing. Its native audio module uses media attributes (webrtc_peer.dart). -->",
-                    "<!-- DSH Remote is data only; Pod WebView microphone needs audio routing. -->")
+                    "<!-- DSH Remote is data only; Pod WebView mic and targetSdk-28 BLE need these. -->")
     (main / "AndroidManifest.xml").write_text(manifest, "utf-8", newline="\n")
     shortcut = Path("res/xml/shortcuts.xml")
     xml = (main / shortcut).read_text("utf-8")

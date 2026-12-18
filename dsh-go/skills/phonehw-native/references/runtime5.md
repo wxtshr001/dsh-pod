@@ -27,6 +27,7 @@
 - `sh "$S" import imports/book-a first` 绑定名为 first 的快照。使用 `PhoneHW.readAsset("imports/first/book.json")` 读文本。新导入后重开页面，旧页面保留原快照。省略名称仍更新 library/。名称以小写字母开头，限 32 位小写英文、数字或短横线。
 - `sh "$S" gc` 只预览。当前、上一次激活和正在使用的版本，以及仍有引用的导入均保留。额外要留的版本写在末尾，例如 `sh "$S" gc 1.0.0`。旧宿主升级后可能没有 previous，先检查 status，明确保留所有仍要回滚的版本。只有用户确实要清理时，核对清单后按同一 revision 执行 `PHONEHW_EXPECTED_REVISION=7 sh "$S" gc --apply 1.0.0`，把 7 换成预览返回的 revision。工程外预览和执行时均在 `gc` 后加同一 `--id <应用 ID>`，保留版本列表也须一致。所有 `--apply` 操作都要求提供预览修订号。若修订号冲突，重新预览并让用户核对变动。已删版本无法直接回滚。普通更新不要自动清理。
 - 只按需声明 permissions 中的 files.pick 或 haptic。单次真实点按可调用 `JSON.parse(PhoneHW.pickFile("image/*"))`，绑定 `window.onPhoneHWFile = result => { ... }` 处理 path、mime 或 error。文件由系统选择，流式复制到应用私有目录，最多 32 MiB。保存返回的 files/ 路径，图片用相对地址，文本用 readAsset。取消返回 cancelled。不要请求广泛存储权限。短触感用 `JSON.parse(PhoneHW.haptic(20))`，时长 1–200 毫秒。两者均检查 accepted 或 error。
+- 轻量只读 BLE 扫描与 GATT 读取（`host.bleRead === true`）：清单声明 `bluetooth` 即可，无需 `dex.session`。真实点按调用 `PhoneHW.ble(action, payload, requestId)`（`action` 为 `"scan"`、`"services"` 或 `"read"`），立即返回 `accepted` 或错误；结果经 `window.onPhoneHWBle({requestId, action, result})` 返回。页面离开前台会立即取消进行中的 BLE 操作。持续监听、订阅通知或写入特性仍使用 DEX `session`（见下方「前台 DEX 会话」）。
 
 ## 前台 DEX 会话
 

@@ -106,7 +106,7 @@ video.srcObject = null
 
 - 文件选择声明 `files.pick`。真实点按调用 `JSON.parse(PhoneHW.pickFile("image/*"))`，处理 `window.onPhoneHWFile` 的 `path`、`mime` 或 `error`。系统选择器选入的文件最多 32 MiB。导出用 `PhoneHW.saveFile(path, mime, name)` 并处理 `window.onPhoneHWSave`。托管页面不能通过文件系统路径任意读写手机文件。
 - 触感声明 `haptic`。真实点按调用 `JSON.parse(PhoneHW.haptic(20))`，参数为 1–200 毫秒，检查返回的 `accepted` 或 `error`。
-- 蓝牙低功耗扫描或 GATT 声明 `bluetooth`，仅支持 DEX `session`。真实点按先调用 `PhoneHW.requestBluetooth()`，处理 `window.onPhoneHWBluetooth`，获准后再由一次新的点按启动会话。必须在页面离开时停止扫描并关闭 GATT。
+- 蓝牙低功耗扫描或 GATT 声明 `bluetooth`。若使用 `host.bleRead === true` 的宿主轻量只读接口（无需 DEX `session`，可与 `oneshot` 模块和动作共存）：真实点按先调用 `PhoneHW.requestBluetooth()`（或直接发起操作触发授权），处理 `window.onPhoneHWBluetooth({granted, error})`；获准后另一次真实点按调用 `JSON.parse(PhoneHW.ble(action, payload, requestId))`，通过 `window.onPhoneHWBle({requestId, action, result})` 接收结果。支持 `scan`（`{seconds}`，1–15 秒，返回 `devices`）、`services`（`{address}`，返回 `services`）和 `read`（`{address, service, characteristic}`，返回 `{value_base64}`）；不开放写入或通知订阅，离开前台时取消进行中的扫描和读取。需要持续 GATT 订阅或写入时再使用 DEX `session`，并在页面离开时停止扫描并关闭 GATT。
 
 详细示例见[前台 DEX 会话](runtime5.md#前台-dex-会话)及[文件引用和另存为](runtime5.md#文件引用和另存为)。
 

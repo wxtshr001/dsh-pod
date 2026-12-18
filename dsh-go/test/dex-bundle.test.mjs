@@ -129,13 +129,15 @@ test('schema 3 runtime 5 manifest validation accepts new permissions and one-sho
   }
 })
 
-test('managed DEX sessions are foreground-only and bluetooth requires a DEX session', async () => {
+test('managed DEX sessions are foreground-only and bluetooth works on minRuntime 5', async () => {
   const session = { id: 'device', type: 'dex', mode: 'session', entry: 'local.plugin.Main', abi: 1 }
   const base = { schema: 3, minRuntime: 5, dataVersion: 1, ui: { entry: 'index.html' },
     permissions: ['bluetooth'], modules: [session] }
   for (const [valid, change] of [
     [true, {}], [true, { permissions: [] }], [false, { minRuntime: 4, permissions: [] }],
-    [false, { modules: [{ ...session, mode: 'oneshot' }] }],
+    [false, { minRuntime: 4 }],
+    [true, { modules: [{ ...session, mode: 'oneshot' }] }],
+    [true, { modules: [] }],
     [false, { modules: [{ ...session, actionProtocol: 'json-v1' }] }],
     [false, { permissions: ['microphone'] }],
     [false, { actions: [{ id: 'read', module: 'device', description: 'Read device' }] }],
